@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { Color, Scene, type InterleavedBufferAttribute } from 'three/webgpu'
+import { Color, Group, Scene, type InterleavedBufferAttribute } from 'three/webgpu'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
 import type { ColorInput } from '../../src/core/colorInput.ts'
 import { linearToSrgb } from '../../src/reference/color.ts'
@@ -66,6 +66,50 @@ describeBackends(
       expect(pixelAt(await render(scene), S, 64, 64)).toEqual([0, 0, 0, 1])
       rect.position.x = 64
       expect(pixelAt(await render(scene), S, 64, 64)).toEqual([0, 0, 1, 1])
+      batch.dispose()
+    })
+
+    test('a rebuild followed by a late ranged write still uploads the rebuild', async () => {
+      // A zIndex change rebuilds in the pre-cull flush; a rect in a panel traversed after the
+      // batch then moves, which is written as a range in the pre-draw flush.
+      const batch = new UIRectBatch()
+      const rects = Array.from({ length: 8 }, (_, i) => {
+        const r = batch.createRect({ size: [12, 12], backgroundColor: '#00f' })
+        r.position.set(8 + i * 16, 64, 0)
+        return r
+      })
+      const panel = new Group()
+      const scene = new Scene().add(batch, panel)
+      panel.add(rects[7]!)
+      await render(scene)
+      rects[0]!.setStyle({ zIndex: 1, backgroundColor: '#f00' })
+      panel.position.y = 1
+      const px = await render(scene)
+      expect(pixelAt(px, S, 8, 64)).toEqual([1, 0, 0, 1]) // the rebuilt rect, now red
+      // The moved rect spans y 59–71 now (58–70 before): pixel row 70 is half a pixel inside
+      // its new top edge, partly covered; it would read 0 if the move were lost.
+      expect(pixelAt(px, S, 120, 70)[2]).toBeGreaterThan(0.3)
+      expect(pixelAt(px, S, 120, 65)).toEqual([0, 0, 1, 1])
+      expect(pixelAt(px, S, 24, 64)).toEqual([0, 0, 1, 1])
+      batch.dispose()
+    })
+
+    test('growing past capacity after the first render keeps every rect, in order', async () => {
+      const batch = new UIRectBatch({ capacity: 2 })
+      const scene = new Scene().add(batch)
+      const add = (i: number) =>
+        batch
+          .createRect({ size: [12, 12], backgroundColor: i % 2 ? '#f00' : '#00f' })
+          .position.set(8 + i * 16, 64, 0)
+      add(0)
+      add(1)
+      await render(scene)
+      for (let i = 2; i < 8; i++) add(i)
+      const px = await render(scene)
+      expect(batch.capacity).toBe(8)
+      for (let i = 0; i < 8; i++) {
+        expect(pixelAt(px, S, 8 + i * 16, 64)).toEqual(i % 2 ? [1, 0, 0, 1] : [0, 0, 1, 1])
+      }
       batch.dispose()
     })
 

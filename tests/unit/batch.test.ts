@@ -27,6 +27,11 @@ const matrixAt = (batch: UIRectBatch, i: number) => new Matrix4().fromArray(arra
 const widths = (batch: UIRectBatch) =>
   Array.from({ length: batch.geometry.instanceCount }, (_, i) => a0(batch, i)[0])
 
+/** What a render does after the batch's draw has uploaded its buffer. */
+function drawn(batch: UIRectBatch) {
+  batch.onAfterRender()
+}
+
 function sceneWith(batch: UIRectBatch) {
   const scene = new Scene().add(batch)
   scene.updateMatrixWorld()
@@ -90,7 +95,7 @@ describe('UIRectBatch', () => {
     const rects = [1, 2, 3, 4, 5].map((w) => batch.createRect({ size: [w, 1] }))
     const scene = sceneWith(batch)
     const buffer = bufferOf(batch)
-    buffer.clearUpdateRanges()
+    drawn(batch)
     const version = buffer.version
     rects[2]!.setStyle({ backgroundColor: '#000' })
     scene.updateMatrixWorld()
@@ -107,7 +112,7 @@ describe('UIRectBatch', () => {
     batch.createRect({ size: [3, 3] })
     batch.createRect({ size: [4, 4] })
     const scene = sceneWith(batch)
-    bufferOf(batch).clearUpdateRanges()
+    drawn(batch)
     b.setStyle({ opacity: 0.5 })
     scene.updateMatrixWorld()
     expect(bufferOf(batch).updateRanges).toEqual([{ start: 1 * F, count: 2 * F }])
@@ -127,7 +132,7 @@ describe('UIRectBatch', () => {
     expect(widths(batch)).toEqual([1, 2])
   })
 
-  test('removeRect compacts the buffer and detaches the rect', () => {
+  test('removeRect compacts the buffer and leaves the scene graph alone', () => {
     const batch = new UIRectBatch()
     const [, b] = [1, 2, 3].map((w) => batch.createRect({ size: [w, 1] }))
     const scene = sceneWith(batch)
@@ -135,7 +140,7 @@ describe('UIRectBatch', () => {
     scene.updateMatrixWorld()
     expect(widths(batch)).toEqual([1, 3])
     expect(b!.batch).toBeNull()
-    expect(b!.parent).toBeNull()
+    expect(b!.parent).toBe(batch) // removeRect unregisters; parenting belongs to the caller
   })
 
   test('visible = false drops the run, true restores it in place', () => {
@@ -264,5 +269,85 @@ describe('UIRect', () => {
     expect(rect.style.size).toEqual([10, 10])
     expect(rect.style.borderWidth).toBe(2)
     expect(rect.batch).toBeNull()
+  })
+})
+
+describe('review fixes', () => {
+  test('a ranged write after a rebuild, before it is uploaded, keeps the upload whole', () => {
+    const batch = new UIRectBatch()
+    const rects = [1, 2, 3, 4, 5, 6, 7, 8].map((w) => batch.createRect({ size: [w, 1] }))
+    const scene = sceneWith(batch)
+    drawn(batch)
+    rects[0]!.setStyle({ zIndex: 1 }) // rebuild: whole upload pending
+    scene.updateMatrixWorld()
+    rects[3]!.setStyle({ backgroundColor: '#000' }) // small write before any draw
+    batch.update()
+    expect(bufferOf(batch).updateRanges).toEqual([])
+    drawn(batch) // uploaded whole; later writes are ranged again
+    rects[4]!.setStyle({ backgroundColor: '#000' })
+    batch.update()
+    expect(bufferOf(batch).updateRanges).toHaveLength(1)
+  })
+
+  test('a rect detached from the scene graph is not drawn, and draws again when re-added', () => {
+    const batch = new UIRectBatch()
+    batch.createRect({ size: [1, 1] })
+    const b = batch.createRect({ size: [2, 2] })
+    const scene = sceneWith(batch)
+    batch.remove(b)
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1])
+    const group = new Group().add(b)
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1]) // in a detached subtree: still not drawn
+    scene.add(group)
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(widths(batch)).toEqual([1, 2])
+  })
+
+  test('moving the batch does not rewrite rects that move with it', () => {
+    const batch = new UIRectBatch()
+    for (let i = 0; i < 100; i++) batch.createRect({ size: [1, 1] }).position.set(i, 0, 0)
+    const outside = new UIRect({ size: [3, 3] })
+    const scene = sceneWith(batch).add(outside)
+    batch.addRect(outside)
+    scene.updateMatrixWorld()
+    batch.update()
+    drawn(batch)
+    const version = bufferOf(batch).version
+    batch.position.x = 50
+    scene.updateMatrixWorld()
+    batch.update()
+    // Only the rect outside the batch's subtree changed relative to the batch.
+    expect(bufferOf(batch).updateRanges).toEqual([{ start: 100 * F, count: F }])
+    expect(bufferOf(batch).version).toBe(version + 1)
+    expect(matrixAt(batch, 100).elements[12]).toBeCloseTo(-50)
+  })
+
+  test('clone() gives the copy its own buffer and rects; the original is untouched', () => {
+    const batch = new UIRectBatch()
+    batch.createRect({ size: [4, 4], backgroundColor: '#f00' })
+    batch.createRect({ size: [5, 5] })
+    const scene = sceneWith(batch)
+    const copy = batch.clone()
+    scene.add(copy)
+    scene.updateMatrixWorld()
+    expect(batch.geometry.instanceCount).toBe(2)
+    expect(copy.geometry).not.toBe(batch.geometry)
+    expect(copy.geometry.instanceCount).toBe(2)
+    expect(widths(copy)).toEqual([4, 5])
+    expect(copy.rects.every((r) => r.batch === copy && r.parent === copy)).toBe(true)
+  })
+
+  test('UIRect.clone() keeps its style but not its batch', () => {
+    const batch = new UIRectBatch()
+    const rect = batch.createRect({ size: [7, 8], borderWidth: 2 })
+    const copy = rect.clone()
+    expect(copy.style.size).toEqual([7, 8])
+    expect(copy.style.borderWidth).toBe(2)
+    expect(copy.batch).toBeNull()
+    copy.setStyle({ size: [1, 1] })
+    expect(rect.style.size).toEqual([7, 8])
   })
 })

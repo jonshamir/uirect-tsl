@@ -37,6 +37,11 @@ describe('parseColor', () => {
     close(parseColor(new Color(0.5, 0.5, 0.5)), [0.735357, 0.735357, 0.735357, 1])
   })
 
+  test('a Color from another copy of three is recognised by isColor', () => {
+    const foreign = { isColor: true, r: 0.5, g: 0.5, b: 0.5 }
+    close(parseColor(foreign as unknown as Color), [0.735357, 0.735357, 0.735357, 1])
+  })
+
   test('tuples are sRGB, alpha optional', () => {
     close(parseColor([0.2, 0.4, 0.6]), [0.2, 0.4, 0.6, 1])
     close(parseColor([0.2, 0.4, 0.6, 0.3]), [0.2, 0.4, 0.6, 0.3])

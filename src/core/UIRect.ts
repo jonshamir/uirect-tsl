@@ -45,6 +45,8 @@ export class UIRect extends Object3D {
   _seq = 0
   /** @internal `visible` as last seen by the batch. */
   _drawn = false
+  /** @internal Batch-relative matrix as last written. */
+  readonly _relativeMatrix = new Matrix4()
   private readonly _lastWorld = new Matrix4()
 
   constructor(style: UIRectStyle = {}) {
@@ -62,6 +64,13 @@ export class UIRect extends Object3D {
     const previous = this._style
     this._style = mergeStyle(previous, patch)
     this.batch?._styleChanged(this, previous)
+    return this
+  }
+
+  /** Copies the style; the copy belongs to no batch until one adds it. */
+  override copy(source: this, recursive?: boolean): this {
+    super.copy(source, recursive)
+    this._style = mergeStyle(source._style, {})
     return this
   }
 
@@ -84,10 +93,11 @@ export class UIRect extends Object3D {
   /**
    * Exact hit test: intersects the rect's plane from either side, then evaluates the rounded
    * box SDF on the CPU, so cut corners miss and outside borders hit. Shadows are not hit, as in
-   * CSS. A rect with no batch, or that is not visible, is never hit.
+   * CSS. A rect is hit only where it is drawn: it has a batch, it and its ancestors are
+   * visible, and it is attached to the batch's scene graph.
    */
   override raycast(raycaster: Raycaster, intersects: Intersection[]): void {
-    if (this.batch === null || !this.visible) return
+    if (this.batch === null || !this.batch.isShown(this)) return
     if (this.matrixWorld.determinant() === 0) return
     _inverse.copy(this.matrixWorld).invert()
     _ray.copy(raycaster.ray).applyMatrix4(_inverse)

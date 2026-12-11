@@ -1,4 +1,5 @@
-import { Color, SRGBColorSpace } from 'three/webgpu'
+import { Color } from 'three/webgpu'
+import { linearToSrgb } from '../reference/color.ts'
 
 /** Straight-alpha colour in sRGB, each channel in [0, 1]. */
 export type RGBA = [number, number, number, number]
@@ -19,7 +20,6 @@ export type ColorInput =
   | readonly [number, number, number, number]
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
-const _color = new Color()
 
 function invalid(input: unknown): never {
   throw new TypeError(`uirect-tsl: invalid colour ${JSON.stringify(input)}`)
@@ -87,9 +87,11 @@ function parseString(input: string): RGBA {
 export function parseColor(input: ColorInput): RGBA {
   if (typeof input === 'string') return parseString(input)
   if (typeof input === 'number') return fromHexNumber(input)
-  if (input instanceof Color) {
-    const c = _color.copy(input).getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace)
-    return [clamp01(c.r), clamp01(c.g), clamp01(c.b), 1]
+  if ((input as Partial<Color>).isColor === true) {
+    // Duck-typed like three itself, so a Color from a second copy of three still works.
+    // Its channels are in the linear working space.
+    const c = input as Color
+    return [clamp01(linearToSrgb(c.r)), clamp01(linearToSrgb(c.g)), clamp01(linearToSrgb(c.b)), 1]
   }
   if (Array.isArray(input) && (input.length === 3 || input.length === 4)) {
     const values = input as readonly number[]

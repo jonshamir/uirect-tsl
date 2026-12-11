@@ -26,11 +26,22 @@ export interface UIRectBatchOptions {
 const F = FLOATS_PER_INSTANCE
 const _rel = new Matrix4()
 const _shadow = new Matrix4()
+const _offset = new Matrix4()
 const _corner = new Vector3()
 
-/** A rect draws when it and every ancestor are visible, as three does for meshes. */
-function shown(rect: UIRect): boolean {
-  for (let o: Object3D | null = rect; o !== null; o = o.parent) if (!o.visible) return false
+function rootOf(object: Object3D): Object3D {
+  let o = object
+  while (o.parent !== null) o = o.parent
+  return o
+}
+
+/** Matrices equal within float error (relative matrices are recomputed from world ones). */
+function nearlyEqual(a: Matrix4, b: Matrix4): boolean {
+  const x = a.elements
+  const y = b.elements
+  for (let i = 0; i < 16; i++) {
+    if (Math.abs(x[i]! - y[i]!) > 1e-6 * Math.max(1, Math.abs(x[i]!))) return false
+  }
   return true
 }
 
@@ -77,7 +88,16 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   private _seq = 0
   private _topologyDirty = true
   private _boundsDirty = true
+  /** Rects whose style changed: always rewritten. */
   private readonly _dirty = new Set<UIRect>()
+  /** Rects whose world matrix changed: rewritten only if their batch-relative matrix did. */
+  private readonly _moved = new Set<UIRect>()
+  /**
+   * A whole-buffer upload is queued and has not happened yet (no draw since). Until it does,
+   * writes add no update ranges: both backends upload only the ranges when there are any,
+   * which would drop the rest of the queued upload.
+   */
+  private _fullUploadPending = false
   private readonly _lastWorld = new Matrix4()
   private readonly _inverse = new Matrix4()
 
@@ -85,7 +105,29 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     const initial = Math.max(1, Math.floor(capacity))
     super(createInstanceGeometry(initial), createUIRectMaterial())
     this._capacity = initial
-    this.onBeforeRender = () => this.update()
+  }
+
+  /** Last chance to sync rects that updated after the batch in this frame's traversal. */
+  override onBeforeRender(): void {
+    this.update()
+  }
+
+  /** The draw has uploaded the buffer, so later writes can use update ranges again. */
+  override onAfterRender(): void {
+    this._fullUploadPending = false
+  }
+
+  /**
+   * Whether `rect` is drawn: it and every ancestor are visible, as three requires for meshes,
+   * and it is attached to the same scene graph as the batch.
+   */
+  isShown(rect: UIRect, root: Object3D = rootOf(this)): boolean {
+    let o: Object3D = rect
+    for (;;) {
+      if (!o.visible) return false
+      if (o.parent === null) return o === root
+      o = o.parent
+    }
   }
 
   /** Instances the current buffer holds before it must grow. */
@@ -120,11 +162,13 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     return rect
   }
 
-  /** Stops drawing a rect and removes it from its parent. */
+  /**
+   * Stops drawing a rect. Like {@link addRect}, it leaves the scene graph alone: detaching the
+   * rect is its parent's business. (Detached rects are not drawn either way.)
+   */
   removeRect(rect: UIRect): void {
     if (rect.batch !== this) return
     this._unregister(rect)
-    rect.removeFromParent()
   }
 
   /** @internal */
@@ -132,6 +176,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     const i = this._registered.indexOf(rect)
     if (i >= 0) this._registered.splice(i, 1)
     this._dirty.delete(rect)
+    this._moved.delete(rect)
     rect.batch = null
     rect._first = -1
     rect._count = 0
@@ -152,8 +197,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
 
   /** @internal Called when a rect's `matrixWorld` changes. */
   _matrixChanged(rect: UIRect): void {
-    this._boundsDirty = true
-    if (rect._drawn) this._dirty.add(rect)
+    if (rect._drawn) this._moved.add(rect)
   }
 
   override updateMatrixWorld(force?: boolean): void {
@@ -169,17 +213,18 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     if (!this.matrixWorld.equals(this._lastWorld)) {
       this._lastWorld.copy(this.matrixWorld)
       this._inverse.copy(this.matrixWorld).invert()
-      for (const rect of this._ordered) this._dirty.add(rect)
-      this._boundsDirty = true
+      // Rects that move with the batch keep their relative matrix and are filtered out later.
+      for (const rect of this._ordered) this._moved.add(rect)
     }
+    const root = rootOf(this)
     for (const rect of this._registered) {
-      if (shown(rect) !== rect._drawn) {
+      if (this.isShown(rect, root) !== rect._drawn) {
         this._topologyDirty = true
         break
       }
     }
     if (this._topologyDirty) this._rebuild()
-    else if (this._dirty.size > 0) this._writeDirty()
+    else if (this._dirty.size > 0 || this._moved.size > 0) this._writeDirty()
     if (this._boundsDirty) this._computeBounds()
   }
 
@@ -192,8 +237,9 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   }
 
   private _rebuild(): void {
+    const root = rootOf(this)
     for (const rect of this._registered) {
-      rect._drawn = shown(rect)
+      rect._drawn = this.isShown(rect, root)
       if (!rect._drawn) {
         rect._first = -1
         rect._count = 0
@@ -216,24 +262,39 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     let i = 0
     for (const rect of this._ordered) {
       rect._first = i
-      rect._count = writeRun(array, i, rect._style, this._relative(rect))
+      rect._count = writeRun(array, i, rect._style, rect._relativeMatrix.copy(this._relative(rect)))
       i += rect._count
     }
     this.geometry.instanceCount = total
     buffer.clearUpdateRanges()
     buffer.needsUpdate = true
+    this._fullUploadPending = true
     this._dirty.clear()
+    this._moved.clear()
     this._topologyDirty = false
     this._boundsDirty = true
   }
 
   private _writeDirty(): void {
+    for (const rect of this._moved) {
+      const rel = this._relative(rect)
+      if (nearlyEqual(rel, rect._relativeMatrix)) continue
+      rect._relativeMatrix.copy(rel)
+      this._dirty.add(rect)
+      this._boundsDirty = true
+    }
+    this._moved.clear()
+    if (this._dirty.size === 0) return
     const buffer = this._buffer
     const array = buffer.array as Float32Array
-    const ranged = this._dirty.size <= this._ordered.length * FULL_UPLOAD_SHARE
-    if (!ranged) buffer.clearUpdateRanges()
+    const ranged =
+      !this._fullUploadPending && this._dirty.size <= this._ordered.length * FULL_UPLOAD_SHARE
+    if (!ranged) {
+      buffer.clearUpdateRanges()
+      this._fullUploadPending = true
+    }
     for (const rect of this._dirty) {
-      writeRun(array, rect._first, rect._style, this._relative(rect))
+      writeRun(array, rect._first, rect._style, rect._relativeMatrix)
       if (ranged) buffer.addUpdateRange(rect._first * F, rect._count * F)
     }
     buffer.needsUpdate = true
@@ -258,12 +319,12 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     }
     for (const rect of this._ordered) {
       const s = rect._style
-      const m = this._relative(rect)
+      const m = rect._relativeMatrix
       const [w, h] = s.size
       expand(m, w, h, ALIGN_VALUE[s.borderAlign] * s.borderWidth)
       for (const sh of s.boxShadow) {
         if (sh.inset || !isShadowVisible(sh)) continue
-        _shadow.copy(m).multiply(new Matrix4().makeTranslation(...sh.offset))
+        _shadow.copy(m).multiply(_offset.makeTranslation(...sh.offset))
         expand(_shadow, w, h, 1.5 * sh.blur + sh.spread) // 3σ + spread, σ = blur / 2
       }
     }
@@ -275,6 +336,31 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
 
   /** Rects hit-test themselves; the batch's quad geometry is never a hit. */
   override raycast(_raycaster: Raycaster, _intersects: Intersection[]): void {}
+
+  /**
+   * Gives the copy its own instance buffer and registers the copied rects in its subtree that
+   * the source drew, in the source's order. Without this, `clone()` would share (and corrupt)
+   * the source's buffer.
+   */
+  override copy(source: this, recursive?: boolean): this {
+    super.copy(source, recursive)
+    this._capacity = source._capacity
+    this.geometry = createInstanceGeometry(this._capacity)
+    const pairs = new Map<Object3D, Object3D>()
+    const walk = (a: Object3D, b: Object3D) => {
+      pairs.set(a, b)
+      a.children.forEach((child, i) => {
+        const twin = b.children[i]
+        if (twin) walk(child, twin)
+      })
+    }
+    if (recursive !== false) walk(source, this)
+    for (const rect of source._registered) {
+      const twin = pairs.get(rect)
+      if (twin instanceof UIRect) this.addRect(twin)
+    }
+    return this
+  }
 
   /** Releases the instance buffer. The shared material is kept. */
   dispose(): void {

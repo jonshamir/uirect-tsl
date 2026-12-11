@@ -119,6 +119,22 @@ describe('UIRect.raycast', () => {
     expect(castAt(rect, 0, 0)).toHaveLength(0)
   })
 
+  test('a rect under a hidden ancestor, or detached, is not hit', () => {
+    const { batch, scene } = setup({ size: [10, 10] })
+    const panel = new Group()
+    scene.add(panel)
+    const rect = batch.createRect({ size: [10, 10] })
+    panel.add(rect)
+    rect.position.x = 100
+    scene.updateMatrixWorld()
+    expect(castAt(scene, 100, 0)).toHaveLength(1)
+    panel.visible = false
+    expect(castAt(scene, 100, 0)).toHaveLength(0)
+    panel.visible = true
+    panel.remove(rect)
+    expect(castAt(rect, 100, 0)).toHaveLength(0)
+  })
+
   test('a zero-scale parent never hits and never throws', () => {
     const { rect, scene } = setup({ size: [10, 10] })
     rect.scale.setScalar(0)
