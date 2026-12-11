@@ -7,7 +7,14 @@ import { resolveStyle, type UIRectStyle } from '../../src/core/style.ts'
 import { sdgRoundedBox, type Vec2, type Vec4 } from '../../src/reference/sdf.ts'
 import { edgeCoverage } from '../../src/reference/ramp.ts'
 import { blurredRoundedBoxCoverage } from '../../src/reference/shadow.ts'
-import { describeBackends, renderToFloat } from './backends.ts'
+import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
+import {
+  createRenderer,
+  describeBackends,
+  maxAbsDiff,
+  renderToFloat,
+  webgpuAvailable,
+} from './backends.ts'
 import { pixelAt, pixelCamera } from './helpers/grid.ts'
 
 const S = 128
@@ -303,4 +310,61 @@ describeBackends(
     })
   },
   { width: S, height: S },
+)
+
+test.skipIf(!webgpuAvailable)(
+  'a shadow scene drawn through UIRectBatch renders the same on WebGPU and WebGL2 (≤ 1/255)',
+  async () => {
+    const batch = new UIRectBatch()
+    const rects: [number, number, UIRectStyle][] = [
+      [32, 96, { size: [40, 30], borderRadius: 8, boxShadow: [{ blur: 12, offset: [0, -4, 0] }] }],
+      [
+        96,
+        96,
+        { size: [40, 30], borderRadius: [0, 15, 0, 15], boxShadow: [{ blur: 2, spread: 4 }] },
+      ],
+      [
+        32,
+        32,
+        {
+          size: [44, 34],
+          borderRadius: 10,
+          boxShadow: [{ inset: true, blur: 6, offset: [3, -3, 0] }],
+        },
+      ],
+      [
+        96,
+        32,
+        {
+          size: [44, 34],
+          backgroundColor: '#4a90e2',
+          borderWidth: 2,
+          borderColor: '#fff',
+          boxShadow: [
+            { color: 'rgba(255, 0, 0, 0.6)', blur: 20, spread: 2 },
+            { inset: true, color: 'rgba(0, 0, 0, 0.7)', blur: 0, spread: 5, offset: [0, 0, -6] },
+          ],
+        },
+      ],
+    ]
+    for (const [x, y, style] of rects) batch.createRect(style).position.set(x, y, 0)
+    const scene = new Scene()
+    scene.add(batch)
+    const camera = new PerspectiveCamera(50, 1, 1, 1000)
+    camera.position.set(90, 40, 150)
+    camera.lookAt(64, 64, 0)
+    camera.updateMatrixWorld()
+    const images: Float32Array[] = []
+    for (const backend of ['webgpu', 'webgl'] as const) {
+      const renderer = (await createRenderer(backend, S, S))!
+      renderer.setClearColor(new Color(0.8, 0.8, 0.8), 1)
+      images.push(await renderToFloat(renderer, scene, camera, S, S))
+      renderer.dispose()
+    }
+    batch.dispose()
+    // Guard against a vacuous pass: shadows must have darkened a good part of the frame.
+    const shaded = images[0]!.filter((v, i) => i % 4 === 0 && v < 0.79).length
+    expect(shaded).toBeGreaterThan(2000)
+    expect(maxAbsDiff(images[0]!, images[1]!)).toBeLessThanOrEqual(1 / 255)
+  },
 )

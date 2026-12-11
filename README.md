@@ -36,7 +36,11 @@ card.setStyle({ backgroundColor: '#f5f7fa' }) // partial: unset props keep their
 
 All rects in a batch draw in one call, in `zIndex` then insertion order. A style change
 uploads only that rect's instances. Rects hit-test exactly with three's `Raycaster`, so cut
-corners miss and outside borders hit. Shadows are packed but not drawn until M3.
+corners miss and outside borders hit.
+
+`boxShadow` takes a list, as CSS does: drop shadows (`blur`, CSS `spread`, `offset`) and inset
+shadows (`inset: true`). An inset shadow's `offset[2]` sets its depth (negative is behind the
+surface), which parallaxes with the view under a perspective camera.
 
 ## Development
 

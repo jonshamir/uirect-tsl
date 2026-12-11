@@ -92,3 +92,11 @@ The spec started from one `InstancedBufferAttribute` per slot. On WebGPU each of
 ### When the batch syncs
 
 `renderer.render` runs `scene.updateMatrixWorld()`, then `scene.onBeforeRender`, then culling, then each object's `onBeforeRender` just before its draw. A batch that synced only in `onBeforeRender` would never update its bounds once culled. `UIRectBatch` syncs at the end of its own `updateMatrixWorld` (before culling) and again in `onBeforeRender`, which catches rects elsewhere in the graph that update after the batch. For those rects, culling uses bounds one frame old.
+
+### Inset shadow parallax
+
+An inset shadow with a depth offset `oz` is a box in the plane `z = oz` of the rect's frame, seen through the rect. The rect faces +z, toward the viewer, so negative `oz` is behind the surface (Unity's local +z faces into the screen, so Unity values flip sign).
+
+Let `V` be the vector from the fragment toward the eye, in rect-local units. The ray from the eye through surface point `p` reaches `z = oz` at `p + V.xy · oz / V.z`. Coverage is therefore sampled at `p − offset.xy − parallax`, with `parallax = −V.xy / V.z · oz`. This is Unity's formula, because both `V.z` and `oz` change sign between the two conventions. `V.z` is pushed off zero on its own side (±1e-4), so an edge-on view stays finite and a view from behind mirrors the parallax.
+
+`V` is computed in the vertex stage. In view space it is `−position` for a perspective camera and `+z` for an orthographic one: `P[3][3]` is 1 for orthographic and 0 for perspective, and the two are mixed on it. It is brought into the rect's frame by projecting on the columns `Cᵢ` of `modelView · instance`, as `V·Cᵢ / Cᵢ·Cᵢ`. That needs no inverse and is exact for rotation and scale; shear is ignored. Unity uses the camera position in both cases, so in an orthographic view the parallax grows with the rect's distance from the camera axis; here it does not.

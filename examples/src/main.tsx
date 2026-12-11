@@ -7,6 +7,7 @@ import { HairlineDistance } from './demos/HairlineDistance.tsx'
 import { StyleGrid } from './demos/StyleGrid.tsx'
 import { Bench } from './demos/Bench.tsx'
 import { Hover } from './demos/Hover.tsx'
+import { Shadows } from './demos/Shadows.tsx'
 import { forceWebGL } from './backend.ts'
 
 const demos: Record<string, { title: string; component: ComponentType }> = {
@@ -17,6 +18,7 @@ const demos: Record<string, { title: string; component: ComponentType }> = {
   orbit: { title: 'Orbit', component: GrazingOrbit },
   bench: { title: 'Bench', component: Bench },
   hover: { title: 'Hover', component: Hover },
+  shadows: { title: 'Shadows', component: Shadows },
 }
 
 function route(): string {
