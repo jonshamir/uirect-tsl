@@ -67,4 +67,11 @@ Both backends blend in linear space, because the scene is drawn into a linear in
 - Border over fill is composited in sRGB inside the shader (decision 4), so a translucent border over its own fill matches Unity and CSS.
 - Everything blended by the framebuffer (rect edges and shadows over the scene) is linear. Anti-aliased edges and shadow tails will look lighter than in Unity. M3's shadow gallery comparison should account for this before treating a difference as a bug.
 
-The `#/colour-card` demo shows a 50 % white-over-black patch beside sRGB 128 and 188 swatches. On screen it matches 188 on both backends. In XR the same card answers the question for the headset's framebuffer; three's XR path on `WebGPURenderer` uses the WebGL2 backend, so open `?webgl#/colour-card`.
+The `#/colour-card` demo shows a 50 % white-over-black patch beside sRGB 128 and 188 swatches. On screen it matches 188 on both backends. In XR the same card answers the question for the headset's framebuffer. Check it on both backends (`#/colour-card` and `?webgl#/colour-card`), since r187 has XR paths for each.
+
+### Minimum three.js version
+
+The floor is **0.185.0**, the same as R3F v10's. The whole GPU suite passes on 0.185.0 and on 0.187.0, and CI runs it against the floor and the latest release.
+
+- On three < 0.187, `readRenderTargetPixelsAsync` on WebGPU returns rows padded to the 256-byte `bytesPerRow` alignment. The test helper strips the padding. The library doesn't read pixels back, so this doesn't affect it.
+- `tsc` (TypeScript 7.0.2) against `@types/three` 0.185.0 did not finish in four minutes and grew past 9 GB of memory. The project therefore typechecks only against the latest `@types/three`, and the floor job in CI swaps only the `three` runtime package.

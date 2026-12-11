@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: three ${{ matrix.three }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The pinned floor (package.json peerDependencies) and the latest release.
+        three: ['0.185.0', 'latest']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Typecheck against the locked (latest) @types/three only: TypeScript 7.0 on
+      # @types/three 0.185 runs away in memory (9 GB+). See docs/renderer-notes.md.
+      - run: pnpm typecheck
+      - name: Use three ${{ matrix.three }} at runtime
+        if: matrix.three != 'latest'
+        run: pnpm add -D three@${{ matrix.three }}
+      - run: pnpm format:check
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm exec publint
