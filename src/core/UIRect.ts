@@ -1,6 +1,27 @@
-import { Matrix4, Object3D } from 'three/webgpu'
-import { mergeStyle, resolveStyle, type ResolvedStyle, type UIRectStyle } from './style.ts'
+import {
+  Matrix4,
+  Object3D,
+  Plane,
+  Ray,
+  Vector2,
+  Vector3,
+  type Intersection,
+  type Raycaster,
+} from 'three/webgpu'
+import { sdgRoundedBox } from '../reference/sdf.ts'
+import {
+  ALIGN_VALUE,
+  mergeStyle,
+  resolveStyle,
+  type ResolvedStyle,
+  type UIRectStyle,
+} from './style.ts'
 import type { UIRectBatch } from './UIRectBatch.ts'
+
+const _inverse = new Matrix4()
+const _ray = new Ray()
+const _plane = new Plane(new Vector3(0, 0, 1), 0)
+const _local = new Vector3()
 
 /**
  * A rounded, bordered, shadowed rect. It is an invisible `Object3D`: put it anywhere in the
@@ -58,5 +79,33 @@ export class UIRect extends Object3D {
     if (this.matrixWorld.equals(this._lastWorld)) return
     this._lastWorld.copy(this.matrixWorld)
     this.batch?._matrixChanged(this)
+  }
+
+  /**
+   * Exact hit test: intersects the rect's plane from either side, then evaluates the rounded
+   * box SDF on the CPU, so cut corners miss and outside borders hit. Shadows are not hit, as in
+   * CSS. A rect with no batch, or that is not visible, is never hit.
+   */
+  override raycast(raycaster: Raycaster, intersects: Intersection[]): void {
+    if (this.batch === null || !this.visible) return
+    if (this.matrixWorld.determinant() === 0) return
+    _inverse.copy(this.matrixWorld).invert()
+    _ray.copy(raycaster.ray).applyMatrix4(_inverse)
+    if (_ray.intersectPlane(_plane, _local) === null) return
+    const s = this._style
+    const [w, h] = s.size
+    const limit = Math.min(w, h) / 2
+    const r = s.borderRadius.map((v) => Math.min(v, limit)) as [number, number, number, number]
+    const [d] = sdgRoundedBox([_local.x, _local.y], [w / 2, h / 2], r)
+    if (d > ALIGN_VALUE[s.borderAlign] * s.borderWidth) return
+    const point = _local.clone().applyMatrix4(this.matrixWorld)
+    const distance = raycaster.ray.origin.distanceTo(point)
+    if (distance < raycaster.near || distance > raycaster.far) return
+    intersects.push({
+      distance,
+      point,
+      object: this,
+      uv: new Vector2(w > 0 ? _local.x / w + 0.5 : 0.5, h > 0 ? _local.y / h + 0.5 : 0.5),
+    })
   }
 }
