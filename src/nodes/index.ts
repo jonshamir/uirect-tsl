@@ -2,3 +2,4 @@
 // All lengths are in the caller's local units; pixel widths are in the same units.
 export { edgeCoverage, smoothRamp } from './ramp.ts'
 export type { FloatNode, Vec2Node, Vec3Node, Vec4Node } from './types.ts'
+export { sdgRoundedBox } from './sdf.ts'
