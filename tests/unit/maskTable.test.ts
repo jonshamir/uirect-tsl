@@ -55,14 +55,18 @@ describe('UIRectMaskTable', () => {
     expect((table.node.array[table.slotOf(b) * 4 + 2] as { z: number }).z).toBe(-1)
   })
 
-  test('past 16 masks, the rest get no slot and it warns once', () => {
+  test('past 16 masks, the first 16 listed get slots (kept where held) and it warns once', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const masks = Array.from({ length: 17 }, (_, i) => mask(`M${i}`))
     const table = new UIRectMaskTable()
     table.assign(masks)
-    table.assign([...masks].reverse())
     expect(masks.slice(0, 16).every((m) => table.slotOf(m) >= 0)).toBe(true)
     expect(table.slotOf(masks[16])).toBe(-1)
+    const held = masks.map((m) => table.slotOf(m))
+    table.assign([...masks].reverse())
+    expect(table.slotOf(masks[0])).toBe(-1)
+    expect(table.slotOf(masks[16])).toBe(held[0])
+    expect(masks.slice(1, 16).map((m) => table.slotOf(m))).toEqual(held.slice(1, 16))
     expect(warn).toHaveBeenCalledTimes(1)
   })
 })

@@ -5,7 +5,7 @@ import { maskCoverage } from './clip.ts'
 import { UIRectMaskTable } from './maskTable.ts'
 import { maskChain, type UIRectMask } from './UIRectMask.ts'
 
-const applied = new WeakMap<NodeMaterial, () => void>()
+const applied = new WeakMap<NodeMaterial, { mask: UIRectMask; undo: () => void }>()
 
 /**
  * Clips any `NodeMaterial` (a text mesh's, say) to `mask` and the masks around it, exactly as
@@ -13,11 +13,19 @@ const applied = new WeakMap<NodeMaterial, () => void>()
  * masks. The clip follows the mask every frame.
  *
  * Multiplies `opacityNode` (or the material's opacity) by the coverage and sets `transparent`.
- * Calling it again on the same material replaces the earlier clip. Returns a function that
- * restores `opacityNode` and `transparent`. Raycasts against the mesh are not clipped.
+ * The clip belongs to the material, so use one material per mask: every mesh sharing it is
+ * clipped to the same mask. Calling it again on the same material replaces the earlier clip
+ * (with a warning if the mask differs). Returns a function that restores `opacityNode` and
+ * `transparent`. Raycasts against the mesh are not clipped.
  */
 export function applyRoundedClip(material: NodeMaterial, mask: UIRectMask): () => void {
-  applied.get(material)?.()
+  const earlier = applied.get(material)
+  if (earlier && earlier.mask !== mask)
+    console.warn(
+      'uirect-tsl: applyRoundedClip moved a material to a different mask; every mesh using it ' +
+        'now clips to the new one. Use one material per mask.',
+    )
+  earlier?.undo()
   const previous = { opacityNode: material.opacityNode, transparent: material.transparent }
   const table = new UIRectMaskTable()
   const refresh = () => {
@@ -33,12 +41,12 @@ export function applyRoundedClip(material: NodeMaterial, mask: UIRectMask): () =
   material.transparent = true
   material.needsUpdate = true
   const undo = () => {
-    if (applied.get(material) !== undo) return
+    if (applied.get(material)?.undo !== undo) return
     applied.delete(material)
     material.opacityNode = previous.opacityNode
     material.transparent = previous.transparent
     material.needsUpdate = true
   }
-  applied.set(material, undo)
+  applied.set(material, { mask, undo })
   return undo
 }

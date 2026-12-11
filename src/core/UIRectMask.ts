@@ -20,9 +20,11 @@ export interface MaskClip {
   radii: [number, number, number, number]
 }
 
-let masksCreated = 0
-/** Whether any mask has been constructed; until then batches skip the ancestor walk. */
-export const anyMasks = (): boolean => masksCreated > 0
+let attached = 0
+/** How many masks have a parent. Masks with none clip nothing anywhere. */
+export const attachedMasks = (): number => attached
+/** Whether any mask is in a scene graph; until then batches skip the ancestor walk. */
+export const anyMasks = (): boolean => attached > 0
 
 const _inverse = new Matrix4()
 
@@ -42,13 +44,41 @@ export class UIRectMask extends Object3D {
   size: [number, number] | null
   borderRadius: number | [number, number, number, number]
   private _warned = false
+  private _attached = false
+  /** Set by `copy` when the original's source was its parent: the clone's parent becomes it. */
+  private _sourceIsParent = false
 
   constructor({ source, size, borderRadius = 0 }: UIRectMaskOptions = {}) {
     super()
     this.source = source ?? null
     this.size = size ?? null
     this.borderRadius = borderRadius
-    masksCreated++
+    this.addEventListener('added', () => {
+      if (!this._attached) attached++
+      this._attached = true
+      if (this._sourceIsParent) {
+        this._sourceIsParent = false
+        if ((this.parent as Partial<UIRect>).isUIRect) this.source = this.parent as UIRect
+      }
+    })
+    this.addEventListener('removed', () => {
+      if (this._attached) attached--
+      this._attached = false
+    })
+  }
+
+  /**
+   * Copies the shape. A source that is the original's own parent becomes the clone's parent
+   * once the clone is added (as `clone()` on the parent does); any other source is shared.
+   */
+  override copy(source: this, recursive?: boolean): this {
+    super.copy(source, recursive)
+    this.size = source.size ? [...source.size] : null
+    const r = source.borderRadius
+    this.borderRadius = typeof r === 'number' ? r : [...r]
+    this.source = source.source
+    this._sourceIsParent = source.source !== null && source.source === source.parent
+    return this
   }
 
   /**

@@ -121,12 +121,12 @@ const window = new UIRectMask({ size: [200, 120], borderRadius: 12 }) // a shape
 ```
 
 - **Shape.** With `source`, the mask follows that rect's frame, size and radii as they change, inset by its border (an `inside` border by its full width, `middle` by half, `outside` not at all), so the border frames the content. Without one, it takes `size` and `borderRadius` in its own frame.
-- **Nesting.** Masks inside masks intersect, up to four deep. Each batch holds up to 16 masks; past that, a warning, and the extra masks clip nothing.
+- **Nesting.** Masks inside masks intersect, up to four deep. Each batch holds up to 16 masks around its drawn rects (hidden ones don't count); past that, a warning, and the innermost masks clip nothing, while their outer masks still do.
 - **Cost.** A batch draws in one call whether or not its rects are masked; the masked variant compiles once per batch.
 - **Hit tests** skip clipped-off parts of a rect, as they are not drawn.
 - **Off the mask's plane,** content (pushed along z, say) is clipped by projecting it straight onto the mask's plane, not along the view ray.
 
-**Other meshes** (text from another library, images) clip the same way through `applyRoundedClip`, which works on any `NodeMaterial`. It multiplies the material's opacity by the clip and follows the mask every frame; it returns a function that undoes it. Raycasts against those meshes are not clipped.
+**Other meshes** (text from another library, images) clip the same way through `applyRoundedClip`, which works on any `NodeMaterial`. It multiplies the material's opacity by the clip and follows the mask every frame; it returns a function that undoes it. The clip belongs to the material, so use one material per mask. Raycasts against those meshes are not clipped.
 
 ```ts
 import { applyRoundedClip } from 'uirect-tsl'

@@ -35,6 +35,7 @@ export interface UIRectBatchOptions {
 
 const F = FLOATS_PER_INSTANCE
 const _rel = new Matrix4()
+const NO_MASKS: readonly UIRectMask[] = []
 const _shadow = new Matrix4()
 const _offset = new Matrix4()
 const _corner = new Vector3()
@@ -131,7 +132,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
 
   /** Last chance to sync rects that updated after the batch in this frame's traversal. */
   override onBeforeRender(): void {
-    this.update()
+    this._update(false)
   }
 
   /** The draw has uploaded the buffer, so later writes can use update ranges again. */
@@ -234,6 +235,14 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
    * before drawing; call it yourself only to read the buffer or bounds in between.
    */
   update(): void {
+    this._update(true)
+  }
+
+  /**
+   * `walkMasks`: find each rect's masks again. Done once a frame (from `updateMatrixWorld`) and
+   * on explicit calls; the pre-draw update only refreshes the masks' current shapes.
+   */
+  private _update(walkMasks: boolean): void {
     if (!this.matrixWorld.equals(this._lastWorld)) {
       this._lastWorld.copy(this.matrixWorld)
       this._inverse.copy(this.matrixWorld).invert()
@@ -242,44 +251,64 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     }
     if (this.order === 'tree' && this._treeOrderChanged()) this._topologyDirty = true
     const root = rootOf(this)
+    const table = this._maskTable
+    const walk = walkMasks && (anyMasks() || (table !== null && table.size > 0))
+    // The mask walk needs every rect's visibility; otherwise the first change is enough.
+    const shown: boolean[] | null = walk ? [] : null
     for (const rect of this._registered) {
-      if (this.isShown(rect, root) !== rect._drawn) {
+      const isShown = this.isShown(rect, root)
+      shown?.push(isShown)
+      if (isShown !== rect._drawn) {
         this._topologyDirty = true
-        break
+        if (!shown) break
       }
     }
-    if (anyMasks() || this._maskTable) this._syncMasks()
+    if (shown) this._syncMasks(shown)
+    else if (table !== null && table.size > 0) table.refresh()
     if (this._topologyDirty) this._rebuild()
     else if (this._dirty.size > 0 || this._moved.size > 0) this._writeDirty()
     if (this._boundsDirty) this._computeBounds()
   }
 
   /**
-   * Finds each rect's mask chain (its nearest four mask ancestors), gives the masks table
-   * slots, rewrites rects whose nearest mask's slot changed, refreshes the table and picks the
-   * masked or the shared material.
+   * Finds the mask chain (nearest four mask ancestors) of each drawn rect, gives those masks
+   * table slots, outermost first so that past 16 the innermost go without, rewrites rects whose
+   * slot changed, refreshes the table and picks the masked or the shared material. A rect's
+   * slot is its nearest mask that has one; hidden and detached rects take none.
    */
-  private _syncMasks(): void {
+  private _syncMasks(shown: readonly boolean[]): void {
     const union = new Set<UIRectMask>()
-    const nearest: (UIRectMask | null)[] = []
-    // Siblings share a chain: walk each distinct parent's ancestors once per update.
-    const byParent = new Map<Object3D | null, UIRectMask | null>()
-    for (const rect of this._registered) {
-      let mask = byParent.get(rect.parent)
-      if (mask === undefined) {
-        const chain = maskChain(rect.parent)
-        for (const m of chain) union.add(m)
-        mask = chain[0] ?? null
-        byParent.set(rect.parent, mask)
+    const chains: (readonly UIRectMask[])[] = []
+    // Each object's chain is built from its parent's, so every ancestor is visited once.
+    const memo = new Map<Object3D, readonly UIRectMask[]>()
+    const chainOf = (o: Object3D | null): readonly UIRectMask[] => {
+      if (!o) return NO_MASKS
+      let chain = memo.get(o)
+      if (!chain) {
+        const up = chainOf(o.parent)
+        chain = (o as Partial<UIRectMask>).isUIRectMask ? [o as UIRectMask, ...up].slice(0, 4) : up
+        memo.set(o, chain)
       }
-      nearest.push(mask)
+      return chain
+    }
+    for (const [i, rect] of this._registered.entries()) {
+      if (!shown[i]) {
+        chains.push(NO_MASKS)
+        continue
+      }
+      const chain = chainOf(rect.parent)
+      for (const m of chain) union.add(m)
+      chains.push(chain)
     }
     if (union.size === 0 && !this._maskTable) return
     const table = (this._maskTable ??= new UIRectMaskTable())
-    table.assign([...union])
+    const depth = new Map<UIRectMask, number>()
+    for (const m of union) depth.set(m, maskChain(m.parent, Infinity).length)
+    table.assign([...union].sort((a, b) => depth.get(a)! - depth.get(b)!))
     let anyMasked = false
     this._registered.forEach((rect, i) => {
-      const slot = table.slotOf(nearest[i])
+      const nearest = chains[i]!.find((m) => table.slotOf(m) >= 0)
+      const slot = table.slotOf(nearest)
       if (slot >= 0) anyMasked = true
       if (slot === rect._maskSlot) return
       rect._maskSlot = slot
@@ -288,6 +317,22 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     if (table.size > 0) table.refresh()
     const material = anyMasked ? createUIRectMaterial({ mask: table }) : createUIRectMaterial()
     if (this.material !== material) this.material = material
+  }
+
+  /**
+   * The masks that clip `rect` as drawn: from its nearest mask with a slot in this batch's
+   * table, up through parent masks that have one, at most four. For hit tests.
+   */
+  clipChain(rect: UIRect): UIRectMask[] {
+    const table = this._maskTable
+    const all = maskChain(rect.parent, Infinity)
+    if (!table) return all.slice(0, 4)
+    const first = all.slice(0, 4).findIndex((m) => table.slotOf(m) >= 0)
+    if (first < 0) return []
+    const chain: UIRectMask[] = []
+    for (let i = first; i < all.length && chain.length < 4 && table.slotOf(all[i]) >= 0; i++)
+      chain.push(all[i]!)
+    return chain
   }
 
   private get _buffer(): InterleavedBuffer {

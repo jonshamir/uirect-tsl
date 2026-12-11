@@ -32,12 +32,18 @@ export class UIRectMaskTable {
   }
 
   /**
-   * Makes the table hold exactly `masks` (as far as 16 slots go), keeping the slots of masks
-   * already held. Returns true if any slot changed. Masks past 16 get no slot (their rects
-   * draw unclipped), with one warning per table.
+   * Makes the table hold exactly the first 16 of `masks`, keeping the slots of masks already
+   * held. Returns true if any slot changed. Masks past 16 get no slot, with one warning per
+   * table; batches list masks outermost first, so the innermost go without.
    */
   assign(masks: readonly UIRectMask[]): boolean {
-    const wanted = new Set(masks)
+    if (masks.length > UIRectMaskTable.CAPACITY && !this._warned) {
+      this._warned = true
+      console.warn(
+        `uirect-tsl: more than ${UIRectMaskTable.CAPACITY} masks in one batch; the innermost clip nothing`,
+      )
+    }
+    const wanted = new Set(masks.slice(0, UIRectMaskTable.CAPACITY))
     let changed = false
     for (let i = 0; i < this._slots.length; i++) {
       const held = this._slots[i]
@@ -49,15 +55,6 @@ export class UIRectMaskTable {
     for (const mask of wanted) {
       if (this._slots.includes(mask)) continue
       const free = this._slots.indexOf(null)
-      if (free < 0) {
-        if (!this._warned) {
-          this._warned = true
-          console.warn(
-            `uirect-tsl: more than ${UIRectMaskTable.CAPACITY} masks in one batch; the rest draw unclipped`,
-          )
-        }
-        continue
-      }
       this._slots[free] = mask
       changed = true
     }
