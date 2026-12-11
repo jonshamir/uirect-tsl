@@ -1,0 +1,107 @@
+# Unity UIRect: issues found while porting
+
+A running list of problems found in the Unity implementation (`com.jonshamir.uirect`) while porting it, kept so the Unity package can be improved later. Each entry says where the problem is, what a user sees, how uirect-tsl handles it, and a suggested fix. New entries are added as later milestones find them.
+
+Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line numbers are as of the port's reference copy.
+
+| #   | Issue                                                | Severity               | Found in    |
+| --- | ---------------------------------------------------- | ---------------------- | ----------- |
+| 1   | Coloured shadows skip the gamma-to-linear conversion | High (linear projects) | M3 review   |
+| 2   | `fwidth(dist)` doubles on the medial axis            | Medium                 | M0          |
+| 3   | `smoothstep` with reversed or equal edges            | Medium (portability)   | M1          |
+| 4   | Inset depth parallax under orthographic cameras      | Medium                 | M3          |
+| 5   | Four-stratum shadow quadrature error                 | Low                    | M3          |
+| 6   | Zero-blur spread rings are thinner than CSS          | Low                    | M3 review   |
+| 7   | Negative spread unsupported                          | Feature gap            | M3 review   |
+| 8   | Spread grows half as much as CSS                     | Design note            | M0 planning |
+| 9   | `pow(2.2)` instead of the exact sRGB transfer        | Low                    | M0 planning |
+
+## 1. Coloured shadows skip the gamma-to-linear conversion
+
+**Where:** `UIRect.shader`, the drop-shadow and inset-shadow branches of `frag` (around lines 196–210 and 284–298) `return color` before the final `#if !defined(UNITY_COLORSPACE_GAMMA) color.rgb = pow(color.rgb, 2.2)` at the end of the fill path.
+
+**What a user sees:** in a linear-colour-space project, shadow colours are written as gamma values into a linear target, so coloured shadows and glows come out lighter and less saturated than authored. Black shadows are unaffected, which is why it is easy to miss.
+
+**uirect-tsl:** shadow colours are converted to linear on the CPU like every other colour.
+
+**Fix:** apply the same conversion before each early `return` (or restructure so all modes share the final conversion).
+
+## 2. `fwidth(dist)` doubles on the medial axis
+
+**Where:** `UIRect.shader`, `float pixelWidth = fwidth(dist) * 1.1;`.
+
+**What a user sees:** along the medial axis of a rounded box (the diagonals and centre line, where the SDF gradient turns), `fwidth(dist)` is about 2 pixels instead of 1. Small rects and thin bars get dimmed or softened interior pixels. `fwidth` may also use coarse or fine derivatives, which differ between GPUs and APIs, so the same rect renders differently across platforms (uirect-tsl measured up to 0.62 between two backends with the plain port).
+
+**uirect-tsl:** `pixelWidth = (|ddx(pos) · g| + |ddy(pos) · g|) · 1.1`, with `g` the SDF's unit gradient from `sdgRoundedBox`. It equals `fwidth(dist)` where the SDF is smooth, stays 1 pixel on the medial axis, and does not depend on derivative precision because `pos` is affine across the triangle. See `src/nodes/pixelWidth.ts` and `docs/renderer-notes.md`.
+
+**Fix:** the same formula in HLSL, computed before any branch.
+
+## 3. `smoothstep` with reversed or equal edges
+
+**Where:** `UIRect.shader`: `smoothstep(outerDist, outerDist - pixelWidth, dist)` (fill edge), `smoothstep(borderInnerDist, borderInnerDist - pixelWidth, dist)` (border), `smoothstep(0, -pixelWidth, dist)` (inset mask).
+
+**What a user sees:** usually nothing, because D3D and most drivers evaluate the textbook formula. But GLSL, SPIR-V (Vulkan, so Quest and Android) and Metal all define `smoothstep` as undefined when `edge0 >= edge1`, so a driver may legally return garbage. When `pixelWidth` is 0 (a constant input, or a degenerate transform), the edges are equal and the formula divides by zero.
+
+**uirect-tsl:** an explicit Hermite ramp, `smoothRamp(e0, e1, x)`, valid for reversed edges, with the edge gap kept away from zero. See `src/nodes/ramp.ts`.
+
+**Fix:** a small `smoothRamp` helper in `Utils.cginc` used for all three edges.
+
+## 4. Inset depth parallax under orthographic cameras
+
+**Where:** `UIRect.shader`, `OUT.objViewDir = ObjSpaceViewDir(v.vertex)`, used by the inset shadow's depth offset (and the bevel parallax).
+
+**What a user sees:** `ObjSpaceViewDir` is the direction to the camera's position. Under an orthographic camera every view ray is parallel, so there should be no parallax, but here an inset shadow with a depth offset shifts more the further the rect is from the camera's axis. Identical cards across a 2D screen get differently shifted inner shadows.
+
+**uirect-tsl:** the view vector is built in view space: toward the eye for a perspective camera, along +z for an orthographic one (switched on the projection matrix's `[3][3]` element). See `docs/renderer-notes.md`, "Inset shadow parallax".
+
+**Fix:** for orthographic cameras (`unity_OrthoParams.w == 1`), use the camera's forward direction transformed to object space instead of `ObjSpaceViewDir`.
+
+## 5. Four-stratum shadow quadrature error
+
+**Where:** `BlurredRect.cginc`, `roundedBoxShadow` (four strata across ±3σ).
+
+**What a user sees:** compared with a true Gaussian blur, the mask is off by up to about 8.5/255. The error depends only on σ / corner radius and peaks near 0.12 (radius 20 with blur 5, radius 40 with blur 10): a faint bump along each edge just past the corner's tangent point. Invisible on a 25 % shadow (about 2/255); visible on opaque shadows and glows (about 8/255).
+
+**uirect-tsl:** kept at four strata for parity and cost (pending a decision); the error is measured against a brute-force convolution in `tests/unit/reference/shadow.test.ts`.
+
+**Fix:** six strata halve it (4.3/255), eight give 2.7/255, at proportional cost in the corner band only. Sampling each stratum at its Gaussian-weighted centroid instead of its midpoint may give most of the gain without more samples (untested).
+
+## 6. Zero-blur spread rings are thinner than CSS
+
+**Where:** `UIRect.shader`, drop-shadow branch: `antialiasingOffset = shadowSpread - pixelWidth`, applied to both the size and every corner radius.
+
+**What a user sees:** a CSS-style focus ring (`blur 0`, small spread on a square button) draws its 50 % line about a pixel inside where CSS puts it, so a 2-pixel ring is about 45 % thinner, and its square corners come out rounded by roughly a pixel because radius 0 grows by `spread − pixelWidth`.
+
+**uirect-tsl:** same as Unity for now (parity), pending a decision.
+
+**Fix:** shrink by `pixelWidth / 2`, which lines the shadow's 50 % line up with the fill's antialiased edge, and grow radii by CSS's spread rule (`r + s · (1 + (r/s − 1)³)` for `r < s`, `r + s` otherwise; a zero radius stays zero).
+
+## 7. Negative spread unsupported
+
+**Where:** the shadow style's `spread` is `[Min(0)]`.
+
+**What a user sees:** CSS shadows rely on negative spread to keep a soft shadow tucked under the element (Tailwind's `shadow-lg` is `0 10px 15px -3px`). These cannot be expressed.
+
+**uirect-tsl:** also clamped to 0 for now (pending a decision).
+
+**Fix:** allow negative spread; the shader already handles a shrunken box, as long as the box's half size and radii are clamped at 0.
+
+## 8. Spread grows half as much as CSS
+
+**Where:** `UIRect.shader` works in "pos-space", twice local units, and adds `spread` to the pos-space half size, so a spread of 10 grows the shadow 5 units per side.
+
+**What a user sees:** values copied from CSS or Figma give half the intended spread.
+
+**uirect-tsl:** CSS semantics (a spread of 10 grows 10 per side), decision 2 in `docs/roadmap.md`.
+
+**Fix:** multiply spread by 2 when packing, or document the convention.
+
+## 9. `pow(2.2)` instead of the exact sRGB transfer
+
+**Where:** `UIRect.shader`, `color.rgb = pow(color.rgb, 2.2)`, and the gamma unpacking.
+
+**What a user sees:** small differences from CSS and design tools in dark tones, where `pow(2.2)` and the piecewise sRGB curve differ most (up to about 2 % near black).
+
+**uirect-tsl:** uses the exact piecewise sRGB transfer functions.
+
+**Fix:** the piecewise curve (Unity's `GammaToLinearSpaceExact` / `LinearToGammaSpaceExact`).
