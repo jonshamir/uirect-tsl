@@ -12,10 +12,12 @@ export default defineConfig({
         },
       },
       {
-        optimizeDeps: { include: ['three/webgpu', 'three/tsl'] },
+        optimizeDeps: {
+          include: ['three/webgpu', 'three/tsl', 'react', 'react-dom/client', '@react-three/fiber'],
+        },
         test: {
           name: 'gpu',
-          include: ['tests/gpu/**/*.test.ts'],
+          include: ['tests/gpu/**/*.test.{ts,tsx}'],
           testTimeout: 30_000,
           browser: {
             enabled: true,

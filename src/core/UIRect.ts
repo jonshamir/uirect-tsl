@@ -43,6 +43,10 @@ export class UIRect extends Object3D {
   _count = 0
   /** @internal Insertion sequence in the batch, for stable paint order. */
   _seq = 0
+  /** @internal Pre-order position in the batch's subtree (`order: 'tree'`); Infinity outside it. */
+  _treeIndex = Infinity
+  /** @internal Scratch flag for the tree-order walk. */
+  _treeSeen = false
   /** @internal `visible` as last seen by the batch. */
   _drawn = false
   /** @internal Batch-relative matrix as last written. */

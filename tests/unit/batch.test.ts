@@ -351,3 +351,66 @@ describe('review fixes', () => {
     expect(rect.style.size).toEqual([7, 8])
   })
 })
+
+describe("UIRectBatch order: 'tree'", () => {
+  test('ties on zIndex paint in scene-graph pre-order, whatever the registration order', () => {
+    const batch = new UIRectBatch({ order: 'tree' })
+    const parent = new UIRect({ size: [1, 1] })
+    const a = new UIRect({ size: [2, 2] })
+    const b = new UIRect({ size: [3, 3] })
+    parent.add(a, b)
+    batch.add(parent)
+    // React registers children before their parent.
+    batch.addRect(b)
+    batch.addRect(a)
+    batch.addRect(parent)
+    batch.update()
+    expect(batch.rects).toEqual([parent, a, b])
+  })
+
+  test('reordering siblings reorders paint on the next update', () => {
+    const batch = new UIRectBatch({ order: 'tree' })
+    const a = batch.createRect({ size: [1, 1] })
+    const b = batch.createRect({ size: [2, 2] })
+    batch.update()
+    expect(batch.rects).toEqual([a, b])
+    batch.children.reverse()
+    batch.update()
+    expect(batch.rects).toEqual([b, a])
+  })
+
+  test('zIndex still wins over tree order', () => {
+    const batch = new UIRectBatch({ order: 'tree' })
+    const a = batch.createRect({ size: [1, 1], zIndex: 1 })
+    const b = batch.createRect({ size: [2, 2] })
+    batch.update()
+    expect(batch.rects).toEqual([b, a])
+  })
+
+  test("rects outside the batch's subtree paint after those inside, in insertion order", () => {
+    const scene = new Group()
+    const batch = new UIRectBatch({ order: 'tree' })
+    const outside = new UIRect({ size: [1, 1] })
+    scene.add(batch, outside)
+    batch.addRect(outside)
+    const inside = batch.createRect({ size: [2, 2] })
+    batch.update()
+    expect(batch.rects).toEqual([inside, outside])
+  })
+
+  test('clone keeps the order mode', () => {
+    expect(new UIRectBatch({ order: 'tree' }).clone().order).toBe('tree')
+  })
+
+  test('the default order stays insertion order', () => {
+    const batch = new UIRectBatch()
+    const parent = new UIRect({ size: [1, 1] })
+    const child = new UIRect({ size: [2, 2] })
+    parent.add(child)
+    batch.add(parent)
+    batch.addRect(child)
+    batch.addRect(parent)
+    batch.update()
+    expect(batch.rects).toEqual([child, parent])
+  })
+})

@@ -21,6 +21,14 @@ import { UIRect } from './UIRect.ts'
 export interface UIRectBatchOptions {
   /** Initial instance capacity; the batch grows to the next power of two when needed. */
   capacity?: number
+  /**
+   * How rects with the same `zIndex` are ordered. `'insertion'` (default): the order they were
+   * added to the batch. `'tree'`: scene-graph pre-order within the batch's subtree (a parent
+   * before its children, siblings in `children` order), as CSS and Unity paint; rects outside
+   * the subtree follow, in insertion order. Tree order is re-checked on every update, which
+   * walks the subtree. The React components use `'tree'`.
+   */
+  order?: 'insertion' | 'tree'
 }
 
 const F = FLOATS_PER_INSTANCE
@@ -73,7 +81,7 @@ function sameExtent(a: Readonly<ResolvedStyle>, b: Readonly<ResolvedStyle>): boo
 /**
  * Draws any number of {@link UIRect}s, with all their borders and shadows, in one draw call.
  * Add it to the scene once; rects can live anywhere in the graph. Instance order is paint
- * order: `zIndex`, then insertion order.
+ * order: `zIndex`, then insertion order (or scene-graph order, see {@link UIRectBatchOptions.order}).
  *
  * The batch syncs dirty rects at the end of its own `updateMatrixWorld` (before culling) and
  * again just before it draws, so changes made in a frame loop show in the same frame.
@@ -82,6 +90,8 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   readonly isUIRectBatch = true
   override readonly type: string = 'UIRectBatch'
 
+  /** Tie-break for equal `zIndex`; see {@link UIRectBatchOptions.order}. */
+  readonly order: 'insertion' | 'tree'
   private _capacity: number
   private readonly _registered: UIRect[] = []
   private _ordered: UIRect[] = []
@@ -101,10 +111,11 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   private readonly _lastWorld = new Matrix4()
   private readonly _inverse = new Matrix4()
 
-  constructor({ capacity = 256 }: UIRectBatchOptions = {}) {
+  constructor({ capacity = 256, order = 'insertion' }: UIRectBatchOptions = {}) {
     const initial = Math.max(1, Math.floor(capacity))
     super(createInstanceGeometry(initial), createUIRectMaterial())
     this._capacity = initial
+    this.order = order
   }
 
   /** Last chance to sync rects that updated after the batch in this frame's traversal. */
@@ -178,6 +189,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     this._dirty.delete(rect)
     this._moved.delete(rect)
     rect.batch = null
+    rect._treeIndex = Infinity
     rect._first = -1
     rect._count = 0
     this._topologyDirty = true
@@ -216,6 +228,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
       // Rects that move with the batch keep their relative matrix and are filtered out later.
       for (const rect of this._ordered) this._moved.add(rect)
     }
+    if (this.order === 'tree' && this._treeOrderChanged()) this._topologyDirty = true
     const root = rootOf(this)
     for (const rect of this._registered) {
       if (this.isShown(rect, root) !== rect._drawn) {
@@ -247,7 +260,10 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     }
     this._ordered = this._registered
       .filter((r) => r._drawn)
-      .sort((a, b) => a._style.zIndex - b._style.zIndex || a._seq - b._seq)
+      .sort(
+        (a, b) =>
+          a._style.zIndex - b._style.zIndex || a._treeIndex - b._treeIndex || a._seq - b._seq,
+      )
     let total = 0
     for (const rect of this._ordered) total += runLength(rect._style)
     if (total > this._capacity) {
@@ -344,6 +360,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
    */
   override copy(source: this, recursive?: boolean): this {
     super.copy(source, recursive)
+    ;(this as { order: UIRectBatch['order'] }).order = source.order
     this._capacity = source._capacity
     this.geometry = createInstanceGeometry(this._capacity)
     const pairs = new Map<Object3D, Object3D>()
@@ -360,6 +377,31 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
       if (twin instanceof UIRect) this.addRect(twin)
     }
     return this
+  }
+
+  /** Re-numbers registered rects in subtree pre-order; true if any position changed. */
+  private _treeOrderChanged(): boolean {
+    let changed = false
+    let index = 0
+    const visit = (object: Object3D) => {
+      const rect = object as UIRect
+      if (rect.isUIRect === true && rect.batch === this) {
+        if (rect._treeIndex !== index) changed = true
+        rect._treeIndex = index
+        rect._treeSeen = true
+      }
+      index++
+      for (const child of object.children) visit(child)
+    }
+    for (const rect of this._registered) rect._treeSeen = false
+    visit(this)
+    for (const rect of this._registered) {
+      if (!rect._treeSeen && rect._treeIndex !== Infinity) {
+        rect._treeIndex = Infinity
+        changed = true
+      }
+    }
+    return changed
   }
 
   /** Releases the instance buffer. The shared material is kept. */
