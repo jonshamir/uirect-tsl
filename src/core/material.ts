@@ -12,6 +12,7 @@ import {
   min,
   mix,
   modelViewMatrix,
+  modelWorldMatrix,
   normalize,
   positionGeometry,
   select,
@@ -28,26 +29,39 @@ import { sdgRoundedBox } from '../nodes/sdf.ts'
 import { blurredRoundedBoxCoverage } from '../nodes/shadow.ts'
 import { RectMode } from './instanceGeometry.ts'
 import type { FloatNode, Vec2Node, Vec3Node, Vec4Node } from '../nodes/types.ts'
+import { maskCoverage } from './clip.ts'
+import type { UIRectMaskTable } from './maskTable.ts'
 
 /** Optional shader features. Each combination compiles to its own cached material. */
 export interface UIRectMaterialFeatures {
   bevel?: boolean
   map?: boolean
-  mask?: boolean
+  /** Clip each instance by the mask chain at its `a4.w` slot in this table (one material per table). */
+  mask?: UIRectMaskTable
 }
 
 const cache = new Map<string, MeshBasicNodeMaterial>()
+const masked = new WeakMap<UIRectMaskTable, MeshBasicNodeMaterial>()
 
 /**
  * The material every batch draws with: reads the per-instance slots `m0..m3` and `a0..a4`
  * (see `createInstanceGeometry`) by name, so one instance serves every batch with the same
- * features. Draws fills (with borders), drop shadows and inset shadows; bevel, map and mask
- * arrive in 0.2.
+ * features. Draws fills (with borders), drop shadows and inset shadows. With `mask`, each
+ * instance is also clipped by its mask chain in that table; batches set this themselves.
+ * Bevel and map arrive in 0.2.
  */
 export function createUIRectMaterial(features: UIRectMaterialFeatures = {}): MeshBasicNodeMaterial {
-  const { bevel = false, map = false, mask = false } = features
-  if (bevel || map || mask) throw new Error('uirect-tsl: bevel, map and mask arrive in 0.2')
-  const key = `b${+bevel}m${+map}k${+mask}`
+  const { bevel = false, map = false, mask } = features
+  if (bevel || map) throw new Error('uirect-tsl: bevel and map arrive in 0.2')
+  if (mask) {
+    let material = masked.get(mask)
+    if (!material) {
+      material = buildMaterial(mask)
+      masked.set(mask, material)
+    }
+    return material
+  }
+  const key = `b${+bevel}m${+map}`
   let material = cache.get(key)
   if (!material) {
     material = buildMaterial()
@@ -64,7 +78,7 @@ const flat = <T extends Vec4Node>(name: string): T =>
     InterpolationSamplingType.FLAT,
   ) as unknown as T
 
-function buildMaterial(): MeshBasicNodeMaterial {
+function buildMaterial(table?: UIRectMaskTable): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -95,6 +109,9 @@ function buildMaterial(): MeshBasicNodeMaterial {
     attribute('m3', 'vec4'),
   )
   material.positionNode = matrix.mul(vec4(p, 0, 1)).xyz
+  const vWorld = table
+    ? (varying(modelWorldMatrix.mul(matrix.mul(vec4(p, 0, 1))).xyz, 'uirect_world') as Vec3Node)
+    : null
 
   // Vertex-to-camera vector in rect-local units, for the inset shadow's depth parallax.
   // Built in view space: toward the eye for a perspective camera, along +z for an orthographic
@@ -126,6 +143,8 @@ function buildMaterial(): MeshBasicNodeMaterial {
   const shade = Fn(() => {
     // Hoisted above the branches: derivatives must not be taken in non-uniform control flow.
     const pwv = pw.toVar('uirect_pw')
+    const clip =
+      table && vWorld ? maskCoverage(table, a4.w as FloatNode, vWorld).toVar('uirect_clip') : null
     const out = vec4(0).toVar('uirect_out')
     If(a0.z.equal(RectMode.Fill), () => {
       const band = border(dist, pwv, a0.w as FloatNode, a4.x as FloatNode)
@@ -169,7 +188,7 @@ function buildMaterial(): MeshBasicNodeMaterial {
         const inside = edgeCoverage(dist, float(0), pwv)
         out.assign(vec4(a2.xyz, a2.w.mul(coverage.oneMinus()).mul(inside)))
       })
-    return out
+    return clip ? vec4(out.xyz, out.w.mul(clip)) : out
   })() as Vec4Node
 
   material.colorNode = vec4(shade.xyz, 1)

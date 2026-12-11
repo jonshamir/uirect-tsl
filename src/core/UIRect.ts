@@ -49,6 +49,8 @@ export class UIRect extends Object3D {
   _treeSeen = false
   /** @internal `visible` as last seen by the batch. */
   _drawn = false
+  /** @internal Slot of the nearest mask in the batch's mask table (a4.w), −1 for none. */
+  _maskSlot = -1
   /** @internal Batch-relative matrix as last written. */
   readonly _relativeMatrix = new Matrix4()
   private readonly _lastWorld = new Matrix4()

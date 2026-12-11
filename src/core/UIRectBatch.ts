@@ -17,6 +17,8 @@ import { createUIRectMaterial } from './material.ts'
 import { runLength, writeRun } from './pack.ts'
 import { ALIGN_VALUE, isShadowVisible, type ResolvedStyle, type UIRectStyle } from './style.ts'
 import { UIRect } from './UIRect.ts'
+import { UIRectMaskTable } from './maskTable.ts'
+import { anyMasks, maskChain, type UIRectMask } from './UIRectMask.ts'
 
 export interface UIRectBatchOptions {
   /** Initial instance capacity; the batch grows to the next power of two when needed. */
@@ -110,12 +112,21 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   private _fullUploadPending = false
   private readonly _lastWorld = new Matrix4()
   private readonly _inverse = new Matrix4()
+  private _maskTable: UIRectMaskTable | null = null
 
   constructor({ capacity = 256, order = 'insertion' }: UIRectBatchOptions = {}) {
     const initial = Math.max(1, Math.floor(capacity))
     super(createInstanceGeometry(initial), createUIRectMaterial())
     this._capacity = initial
     this.order = order
+  }
+
+  /**
+   * The masks this batch's rects are clipped by, created when a rect first has a mask
+   * ancestor. Null until then.
+   */
+  get maskTable(): UIRectMaskTable | null {
+    return this._maskTable
   }
 
   /** Last chance to sync rects that updated after the batch in this frame's traversal. */
@@ -192,6 +203,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     rect._treeIndex = Infinity
     rect._first = -1
     rect._count = 0
+    rect._maskSlot = -1
     this._topologyDirty = true
   }
 
@@ -236,9 +248,39 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
         break
       }
     }
+    if (anyMasks() || this._maskTable) this._syncMasks()
     if (this._topologyDirty) this._rebuild()
     else if (this._dirty.size > 0 || this._moved.size > 0) this._writeDirty()
     if (this._boundsDirty) this._computeBounds()
+  }
+
+  /**
+   * Finds each rect's mask chain (its nearest four mask ancestors), gives the masks table
+   * slots, rewrites rects whose nearest mask's slot changed, refreshes the table and picks the
+   * masked or the shared material.
+   */
+  private _syncMasks(): void {
+    const union = new Set<UIRectMask>()
+    const nearest: (UIRectMask | null)[] = []
+    for (const rect of this._registered) {
+      const chain = maskChain(rect.parent)
+      for (const mask of chain) union.add(mask)
+      nearest.push(chain[0] ?? null)
+    }
+    if (union.size === 0 && !this._maskTable) return
+    const table = (this._maskTable ??= new UIRectMaskTable())
+    table.assign([...union])
+    let anyMasked = false
+    this._registered.forEach((rect, i) => {
+      const slot = table.slotOf(nearest[i])
+      if (slot >= 0) anyMasked = true
+      if (slot === rect._maskSlot) return
+      rect._maskSlot = slot
+      if (rect._drawn && rect._first >= 0) this._dirty.add(rect)
+    })
+    if (table.size > 0) table.refresh()
+    const material = anyMasked ? createUIRectMaterial({ mask: table }) : createUIRectMaterial()
+    if (this.material !== material) this.material = material
   }
 
   private get _buffer(): InterleavedBuffer {
@@ -278,7 +320,13 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     let i = 0
     for (const rect of this._ordered) {
       rect._first = i
-      rect._count = writeRun(array, i, rect._style, rect._relativeMatrix.copy(this._relative(rect)))
+      rect._count = writeRun(
+        array,
+        i,
+        rect._style,
+        rect._relativeMatrix.copy(this._relative(rect)),
+        rect._maskSlot,
+      )
       i += rect._count
     }
     this.geometry.instanceCount = total
@@ -310,7 +358,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
       this._fullUploadPending = true
     }
     for (const rect of this._dirty) {
-      writeRun(array, rect._first, rect._style, rect._relativeMatrix)
+      writeRun(array, rect._first, rect._style, rect._relativeMatrix, rect._maskSlot)
       if (ranged) buffer.addUpdateRange(rect._first * F, rect._count * F)
     }
     buffer.needsUpdate = true

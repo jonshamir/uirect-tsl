@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { Color, Group, Matrix4, Mesh, OrthographicCamera, Scene, type Object3D } from 'three/webgpu'
 import { createInstanceGeometry } from '../../src/core/instanceGeometry.ts'
+import { UIRectMaskTable } from '../../src/core/maskTable.ts'
 import { createUIRectMaterial } from '../../src/core/material.ts'
 import { runLength, writeRun } from '../../src/core/pack.ts'
 import { resolveStyle, type UIRectStyle } from '../../src/core/style.ts'
@@ -248,9 +249,17 @@ describe('createUIRectMaterial', () => {
 
   test('rejects 0.2 features', () => {
     expect(() => createUIRectMaterial({ bevel: true })).toThrow(
-      'uirect-tsl: bevel, map and mask arrive in 0.2',
+      'uirect-tsl: bevel and map arrive in 0.2',
     )
     expect(() => createUIRectMaterial({ map: true })).toThrow()
-    expect(() => createUIRectMaterial({ mask: true })).toThrow()
+  })
+
+  test('one masked material per mask table, distinct from the shared one', () => {
+    const a = new UIRectMaskTable()
+    expect(createUIRectMaterial({ mask: a })).toBe(createUIRectMaterial({ mask: a }))
+    expect(createUIRectMaterial({ mask: a })).not.toBe(
+      createUIRectMaterial({ mask: new UIRectMaskTable() }),
+    )
+    expect(createUIRectMaterial({ mask: a })).not.toBe(createUIRectMaterial())
   })
 })

@@ -10,6 +10,8 @@ import { describe, expect, test } from 'vitest'
 import { FLOATS_PER_INSTANCE, RectMode } from '../../src/core/instanceGeometry.ts'
 import { UIRect } from '../../src/core/UIRect.ts'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
+import { UIRectMask } from '../../src/core/UIRectMask.ts'
+import { createUIRectMaterial } from '../../src/core/material.ts'
 
 const F = FLOATS_PER_INSTANCE
 
@@ -412,5 +414,90 @@ describe("UIRectBatch order: 'tree'", () => {
     batch.addRect(parent)
     batch.update()
     expect(batch.rects).toEqual([child, parent])
+  })
+})
+
+describe('masks', () => {
+  /** a4.w (mask slot) of every drawn instance, in buffer order. */
+  const slots = (batch: UIRectBatch) =>
+    Array.from({ length: batch.geometry.instanceCount }, (_, i) => arrayOf(batch)[i * F + 35])
+
+  function masked() {
+    const batch = new UIRectBatch()
+    const scene = new Scene().add(batch)
+    const mask = new UIRectMask({ size: [64, 64] })
+    scene.add(mask)
+    const inside = batch.createRect({
+      size: [100, 100],
+      boxShadow: [{ blur: 4 }, { inset: true, blur: 2 }],
+    })
+    mask.add(inside)
+    const outside = batch.createRect({ size: [10, 10] })
+    scene.add(outside)
+    scene.updateMatrixWorld()
+    batch.update()
+    return { batch, scene, mask, inside, outside }
+  }
+
+  test("every instance of a masked rect's run carries its mask slot; others carry -1", () => {
+    const { batch, mask } = masked()
+    const slot = batch.maskTable!.slotOf(mask)
+    expect(slot).toBe(0)
+    // inside: drop shadow, fill, inset shadow; outside: fill.
+    expect(slots(batch)).toEqual([slot, slot, slot, -1])
+  })
+
+  test('the batch draws with the masked material while a rect needs a mask', () => {
+    const { batch, scene, inside } = masked()
+    expect(batch.material).toBe(createUIRectMaterial({ mask: batch.maskTable! }))
+    expect(batch.material).not.toBe(createUIRectMaterial())
+    scene.attach(inside)
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(batch.material).toBe(createUIRectMaterial())
+  })
+
+  test('a rect moved out of its mask is rewritten with -1 on the next update', () => {
+    const { batch, scene, inside } = masked()
+    scene.attach(inside)
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(slots(batch)).toEqual([-1, -1, -1, -1])
+  })
+
+  test('a rect moved into a mask is rewritten with its slot', () => {
+    const { batch, scene, mask, outside } = masked()
+    mask.attach(outside)
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(slots(batch)[3]).toBe(batch.maskTable!.slotOf(mask))
+  })
+
+  test('the source rect of a mask is not clipped by it', () => {
+    const batch = new UIRectBatch()
+    const scene = new Scene().add(batch)
+    const card = batch.createRect({ size: [64, 64] })
+    scene.add(card)
+    const mask = new UIRectMask({ source: card })
+    card.add(mask)
+    mask.add(batch.createRect({ size: [100, 100] }))
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(slots(batch)).toEqual([-1, batch.maskTable!.slotOf(mask)])
+  })
+
+  test('nested masks are all in the table, the nearest in a4.w', () => {
+    const batch = new UIRectBatch()
+    const scene = new Scene().add(batch)
+    const outer = new UIRectMask({ size: [64, 64] })
+    const inner = new UIRectMask({ size: [32, 32] })
+    scene.add(outer)
+    outer.add(inner)
+    inner.add(batch.createRect({ size: [100, 100] }))
+    scene.updateMatrixWorld()
+    batch.update()
+    const table = batch.maskTable!
+    expect(table.size).toBe(2)
+    expect(slots(batch)).toEqual([table.slotOf(inner)])
   })
 })

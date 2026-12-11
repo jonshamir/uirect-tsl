@@ -29,6 +29,7 @@ function writeInstanceFloats(
   mode: RectMode,
   effect: number,
   color: RGBA,
+  maskSlot: number,
 ): number {
   const b = index * FLOATS_PER_INSTANCE
   array.set(matrix.elements, b)
@@ -41,7 +42,7 @@ function writeInstanceFloats(
   array[b + 32] = 0 // a4: align (fill only), bevel width, bevel strength, mask index
   array[b + 33] = 0
   array[b + 34] = 0
-  array[b + 35] = -1
+  array[b + 35] = maskSlot
   return b
 }
 
@@ -51,6 +52,7 @@ function writeShadow(
   style: Readonly<ResolvedStyle>,
   matrix: Matrix4,
   s: ResolvedShadow,
+  maskSlot: number,
 ) {
   if (s.inset) {
     const b = writeInstanceFloats(
@@ -61,13 +63,23 @@ function writeShadow(
       RectMode.InsetShadow,
       s.blur,
       s.color,
+      maskSlot,
     )
     array.set(s.offset, b + 28)
     array[b + 31] = s.spread
   } else {
     // A drop shadow is the rect moved by its offset, in rect-local units.
     const m = _shadowMatrix.copy(matrix).multiply(_offset.makeTranslation(...s.offset))
-    const b = writeInstanceFloats(array, index, style, m, RectMode.DropShadow, s.blur, s.color)
+    const b = writeInstanceFloats(
+      array,
+      index,
+      style,
+      m,
+      RectMode.DropShadow,
+      s.blur,
+      s.color,
+      maskSlot,
+    )
     array[b + 28] = s.spread
     array[b + 29] = 0
     array[b + 30] = 0
@@ -78,19 +90,21 @@ function writeShadow(
  * Writes one rect's instances at `first` in paint order: visible drop shadows last to first,
  * then the fill, then visible inset shadows last to first (index 0 is topmost, as in CSS).
  * `matrix` is the rect's transform relative to the batch. Returns the instance count, which
- * equals {@link runLength}. Port of Unity's `UIRectRenderer.Populate`.
+ * equals {@link runLength}. `maskSlot` (a4.w) is the rect's nearest mask in the batch's
+ * mask table, or −1. Port of Unity's `UIRectRenderer.Populate`.
  */
 export function writeRun(
   array: Float32Array,
   first: number,
   style: Readonly<ResolvedStyle>,
   matrix: Matrix4,
+  maskSlot = -1,
 ): number {
   const shadows = style.boxShadow
   let i = first
   for (let k = shadows.length - 1; k >= 0; k--) {
     const s = shadows[k]!
-    if (!s.inset && isShadowVisible(s)) writeShadow(array, i++, style, matrix, s)
+    if (!s.inset && isShadowVisible(s)) writeShadow(array, i++, style, matrix, s, maskSlot)
   }
   const b = writeInstanceFloats(
     array,
@@ -100,12 +114,13 @@ export function writeRun(
     RectMode.Fill,
     style.borderWidth,
     style.backgroundColor,
+    maskSlot,
   )
   writeColor(array, b + 28, style.borderColor, style.opacity)
   array[b + 32] = ALIGN_VALUE[style.borderAlign]
   for (let k = shadows.length - 1; k >= 0; k--) {
     const s = shadows[k]!
-    if (s.inset && isShadowVisible(s)) writeShadow(array, i++, style, matrix, s)
+    if (s.inset && isShadowVisible(s)) writeShadow(array, i++, style, matrix, s, maskSlot)
   }
   return i - first
 }
