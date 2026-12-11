@@ -54,6 +54,8 @@ Rendering to the canvas costs one extra draw call: `WebGPURenderer` renders the 
 
 `chrome-headless-shell` (Playwright's default headless Chromium) cannot present a WebGPU canvas: texture creation fails with "Invalid Texture". Render targets work. The GPU tests run Playwright's full Chromium (`channel: 'chromium'`, new headless mode), which can present one.
 
+On GitHub's Linux runners, Chromium exposes a software WebGPU adapter. Every render-target test passes on it, but reading back a WebGPU _canvas_ returns zeros. The canvas tests in `colour.test.ts` check whether canvas readback works and skip themselves when it doesn't, so CI covers the canvas measurements on WebGL2 only; local runs on macOS cover both backends.
+
 ### Tone mapping
 
 `WebGPURenderer` applies `renderer.toneMapping` and the output colour-space conversion in an output pass after the scene has been drawn into a linear half-float target. Per-material `toneMapped` flags therefore have no effect: under ACES, linear 0.5 reads 197 with `toneMapped` true or false. This confirms what the third-party uikit TSL port reported. The docs will recommend `NoToneMapping` for scenes with UI. A scene that needs tone-mapped 3D content next to untouched UI needs a two-pass setup (for example, UI composited after a tone-mapped scene pass); M7 can look at a helper for that.

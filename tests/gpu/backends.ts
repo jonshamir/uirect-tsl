@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe } from 'vitest'
 import {
+  Color,
   FloatType,
   NoColorSpace,
+  OrthographicCamera,
   RenderTarget,
+  Scene,
   WebGPURenderer,
   type Camera,
   type Object3D,
@@ -137,6 +140,22 @@ export function readCanvas(renderer: WebGPURenderer): Uint8ClampedArray {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(source, 0, 0)
   return ctx.getImageData(0, 0, canvas.width, canvas.height).data
+}
+
+/**
+ * Whether this renderer's canvas can be read back with `readCanvas`. On Linux CI, Chromium's
+ * software WebGPU renders correctly into targets but its canvas reads back as zeros.
+ */
+export function canvasReadable(renderer: WebGPURenderer): boolean {
+  const clear = new Color()
+  renderer.getClearColor(clear)
+  const alpha = renderer.getClearAlpha()
+  renderer.setClearColor(new Color(1, 1, 1), 1)
+  renderer.render(new Scene(), new OrthographicCamera())
+  const readable = readCanvas(renderer)[0]! > 0
+  renderer.setClearColor(clear, alpha)
+  if (!readable) console.info('[uirect-tsl] canvas readback unavailable on this backend; skipping')
+  return readable
 }
 
 export function maxAbsDiff(a: ArrayLike<number>, b: ArrayLike<number>): number {

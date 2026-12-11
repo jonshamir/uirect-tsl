@@ -1,6 +1,6 @@
 // M0 colour pipeline probes: tone mapping with toneMapped = false, and the space the canvas
 // blends in. Results are written up in docs/renderer-notes.md.
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import {
   ACESFilmicToneMapping,
   Color,
@@ -13,7 +13,7 @@ import {
   type ToneMapping,
   type WebGPURenderer,
 } from 'three/webgpu'
-import { describeBackends, readCanvas } from '../backends.ts'
+import { canvasReadable, describeBackends, readCanvas } from '../backends.ts'
 import { pixelCamera } from '../helpers/grid.ts'
 
 const S = 16
@@ -46,7 +46,13 @@ function renderQuad(
 describeBackends(
   'colour pipeline',
   (backend, getRenderer) => {
-    test('canvas output is sRGB-encoded: linear 0.5 reads 188', () => {
+    let readable = false
+    beforeAll(() => {
+      readable = canvasReadable(getRenderer())
+    })
+
+    test('canvas output is sRGB-encoded: linear 0.5 reads 188', (ctx) => {
+      if (!readable) ctx.skip()
       const [r] = renderQuad(getRenderer(), {
         colour: 0.5,
         opacity: 1,
@@ -59,7 +65,8 @@ describeBackends(
 
     // Pins the r187 behaviour: tone mapping runs in the output pass over the whole frame, so a
     // material's toneMapped flag is ignored. If this starts failing, three fixed it: update the notes.
-    test('toneMapped = false is ignored under ACES', () => {
+    test('toneMapped = false is ignored under ACES', (ctx) => {
+      if (!readable) ctx.skip()
       const [r] = renderQuad(getRenderer(), {
         colour: 0.5,
         opacity: 1,
@@ -77,7 +84,8 @@ describeBackends(
       expect(Math.abs(r! - 188)).toBeGreaterThan(2)
     })
 
-    test('the canvas blends in linear space: 50% white over black reads 188', () => {
+    test('the canvas blends in linear space: 50% white over black reads 188', (ctx) => {
+      if (!readable) ctx.skip()
       const [r] = renderQuad(getRenderer(), {
         colour: 1,
         opacity: 0.5,
