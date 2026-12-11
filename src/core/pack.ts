@@ -118,6 +118,8 @@ export function writeRun(
   )
   writeColor(array, b + 28, style.borderColor, style.opacity)
   array[b + 32] = ALIGN_VALUE[style.borderAlign]
+  array[b + 33] = style.bevelWidth
+  array[b + 34] = style.bevelStrength
   for (let k = shadows.length - 1; k >= 0; k--) {
     const s = shadows[k]!
     if (s.inset && isShadowVisible(s)) writeShadow(array, i++, style, matrix, s, maskSlot)

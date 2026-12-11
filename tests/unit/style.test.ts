@@ -6,6 +6,7 @@ import {
   mergeStyle,
   resolveStyle,
   type ResolvedShadow,
+  hasBevel,
 } from '../../src/core/style.ts'
 
 const shadow = (s: Partial<ResolvedShadow>): ResolvedShadow => ({ ...DEFAULT_SHADOW, ...s })
@@ -22,7 +23,24 @@ describe('mergeStyle', () => {
       borderAlign: 'inside',
       boxShadow: [],
       zIndex: 0,
+      bevelWidth: 0,
+      bevelStrength: 1,
     })
+  })
+
+  test('bevel lengths are non-negative and finite, like other lengths', () => {
+    const s = resolveStyle({ bevelWidth: -1, bevelStrength: NaN })
+    expect([s.bevelWidth, s.bevelStrength]).toEqual([0, 0])
+    expect(resolveStyle({ bevelWidth: 6, bevelStrength: 0.5 })).toMatchObject({
+      bevelWidth: 6,
+      bevelStrength: 0.5,
+    })
+  })
+
+  test('hasBevel needs both a width and a strength (Unity UsesBevel)', () => {
+    expect(hasBevel(resolveStyle({}))).toBe(false)
+    expect(hasBevel(resolveStyle({ bevelWidth: 4 }))).toBe(true)
+    expect(hasBevel(resolveStyle({ bevelWidth: 4, bevelStrength: 0 }))).toBe(false)
   })
 
   // UIRectRawImageTests.SetStyle_PartialStyle_OnlyChangesSpecifiedProperties

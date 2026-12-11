@@ -18,6 +18,7 @@ export {
   ALIGN_VALUE,
   DEFAULT_SHADOW,
   DEFAULT_STYLE,
+  hasBevel,
   isShadowVisible,
   mergeStyle,
   resolveStyle,

@@ -207,3 +207,12 @@ describe('lerpStyle', () => {
     expect(r.offset).toEqual([5, -5, 2])
   })
 })
+
+test('bevel width and strength interpolate', () => {
+  expect(
+    lerpStyle({ bevelWidth: 0, bevelStrength: 1 }, { bevelWidth: 10, bevelStrength: 0 }, 0.5),
+  ).toMatchObject({
+    bevelWidth: 5,
+    bevelStrength: 0.5,
+  })
+})

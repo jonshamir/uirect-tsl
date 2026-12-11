@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { DEFAULT_SHADOW, DEFAULT_STYLE } from '../../../src/core/style.ts'
-import { diffStyle, pickStyle } from '../../../src/react/diffStyle.ts'
+import { STYLE_KEYS, diffStyle, pickStyle } from '../../../src/react/diffStyle.ts'
 
 describe('diffStyle', () => {
   test('the first render emits every given style key', () => {
@@ -72,4 +72,8 @@ describe('pickStyle', () => {
     expect(style).toEqual({ size: [1, 2], zIndex: 3 })
     expect(rest).toEqual({ position: [0, 1, 0], onClick, children: null })
   })
+})
+
+test('STYLE_KEYS includes the bevel props', () => {
+  expect(STYLE_KEYS).toEqual(expect.arrayContaining(['bevelWidth', 'bevelStrength']))
 })

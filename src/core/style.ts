@@ -40,6 +40,10 @@ export interface UIRectStyle {
   boxShadow?: readonly ShadowStyle[]
   /** Paint order inside the batch; ties keep insertion order. */
   zIndex?: number
+  /** Width of the bevel shading inside the edge; 0 for none. */
+  bevelWidth?: number
+  /** How strongly the bevel shades; 0 for none. */
+  bevelStrength?: number
 }
 
 export interface ResolvedShadow {
@@ -61,6 +65,8 @@ export interface ResolvedStyle {
   borderAlign: BorderAlign
   boxShadow: ResolvedShadow[]
   zIndex: number
+  bevelWidth: number
+  bevelStrength: number
 }
 
 /** Unity's `UIRectShadow.Default`. */
@@ -82,6 +88,8 @@ export const DEFAULT_STYLE: Readonly<ResolvedStyle> = Object.freeze({
   borderAlign: 'inside',
   boxShadow: [],
   zIndex: 0,
+  bevelWidth: 0,
+  bevelStrength: 1,
 } satisfies ResolvedStyle)
 
 /** Non-negative and finite; NaN and negatives become 0. */
@@ -140,7 +148,14 @@ export function mergeStyle(current: Readonly<ResolvedStyle>, patch: UIRectStyle)
         ? current.boxShadow.map(copyShadow)
         : p.boxShadow.map((s, i) => resolveShadow(s, current.boxShadow[i] ?? DEFAULT_SHADOW)),
     zIndex: p.zIndex === undefined ? current.zIndex : finite(p.zIndex),
+    bevelWidth: p.bevelWidth === undefined ? current.bevelWidth : length(p.bevelWidth),
+    bevelStrength: p.bevelStrength === undefined ? current.bevelStrength : length(p.bevelStrength),
   }
+}
+
+/** Whether the rect draws a bevel: it needs both a width and a strength (Unity `UsesBevel`). */
+export function hasBevel(style: Readonly<ResolvedStyle>): boolean {
+  return Math.min(style.bevelWidth, style.bevelStrength) > 0
 }
 
 /** A full style from a partial one, over {@link DEFAULT_STYLE}. */

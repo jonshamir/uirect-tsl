@@ -92,5 +92,7 @@ export function lerpStyle(
     borderWidth: lerpNumber(a.borderWidth, b.borderWidth, t),
     borderColor: lerpColor(a.borderColor, b.borderColor, t),
     boxShadow: lerpShadows(a.boxShadow, b.boxShadow, t, shadowBuffer),
+    bevelWidth: lerpNumber(a.bevelWidth, b.bevelWidth, t),
+    bevelStrength: lerpNumber(a.bevelStrength, b.bevelStrength, t),
   }
 }

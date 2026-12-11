@@ -31,6 +31,12 @@ function pack(style: UIRectStyle, matrix = new Matrix4()) {
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 5))
 
 describe('writeRun', () => {
+  test('the fill carries the bevel in a4.y and a4.z; shadows carry none', () => {
+    const [shadow, fill] = pack({ bevelWidth: 6, bevelStrength: 0.5, boxShadow: [{ blur: 4 }] })
+    expect(fill!.a4.slice(1, 3)).toEqual([6, 0.5])
+    expect(shadow!.a4.slice(1, 3)).toEqual([0, 0])
+  })
+
   // UIRectRendererTests.Populate_NullShadowList_DrawsFillOnly
   test('no shadows packs the fill only', () => {
     const [fill, ...rest] = pack({
@@ -42,7 +48,7 @@ describe('writeRun', () => {
     expect(rest).toHaveLength(0)
     expect(fill!.a0).toEqual([40, 20, RectMode.Fill, 3])
     expect(fill!.a1).toEqual([1, 2, 3, 4])
-    expect(fill!.a4).toEqual([0.5, 0, 0, -1])
+    expect(fill!.a4).toEqual([0.5, 0, 1, -1]) // align, bevel width 0, default strength 1, no mask
   })
 
   test('colours are packed linear, alpha times opacity, for fill and border', () => {

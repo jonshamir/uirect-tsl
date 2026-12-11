@@ -11,6 +11,8 @@ export const STYLE_KEYS = [
   'borderAlign',
   'boxShadow',
   'zIndex',
+  'bevelWidth',
+  'bevelStrength',
 ] as const satisfies readonly (keyof UIRectStyle)[]
 
 const styleKeys: ReadonlySet<string> = new Set(STYLE_KEYS)
