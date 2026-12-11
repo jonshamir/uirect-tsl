@@ -1,8 +1,9 @@
 import {
   BufferAttribute,
   DynamicDrawUsage,
-  InstancedBufferAttribute,
   InstancedBufferGeometry,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
   type Matrix4,
 } from 'three/webgpu'
 
@@ -10,6 +11,9 @@ import {
 export const STYLE_SLOTS = ['a0', 'a1', 'a2', 'a3', 'a4'] as const
 /** The four columns of the rect's matrix relative to the batch. */
 export const MATRIX_SLOTS = ['m0', 'm1', 'm2', 'm3'] as const
+
+/** Floats per instance: nine vec4 slots, interleaved in one buffer. */
+export const FLOATS_PER_INSTANCE = (MATRIX_SLOTS.length + STYLE_SLOTS.length) * 4
 
 export type StyleSlot = (typeof STYLE_SLOTS)[number]
 export type MatrixSlot = (typeof MATRIX_SLOTS)[number]
@@ -39,6 +43,12 @@ export interface InstanceRecord {
   a4: Vec4
 }
 
+/**
+ * A unit quad (corners at ±0.5, z = 0) with per-instance slots `m0..m3` (matrix columns) and
+ * `a0..a4` (style). All nine slots are vec4 views of one interleaved buffer, stride 36
+ * floats: WebGPU allows only 8 vertex buffers per pipeline, and one buffer per slot plus
+ * `position` would need 10.
+ */
 export function createInstanceGeometry(capacity: number): InstancedBufferGeometry {
   const geometry = new InstancedBufferGeometry()
   geometry.setAttribute(
@@ -49,11 +59,15 @@ export function createInstanceGeometry(capacity: number): InstancedBufferGeometr
     ),
   )
   geometry.setIndex([0, 1, 2, 0, 2, 3])
-  for (const name of [...MATRIX_SLOTS, ...STYLE_SLOTS]) {
-    const attr = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
-    attr.setUsage(DynamicDrawUsage)
-    geometry.setAttribute(name, attr)
-  }
+  const buffer = new InstancedInterleavedBuffer(
+    new Float32Array(capacity * FLOATS_PER_INSTANCE),
+    FLOATS_PER_INSTANCE,
+    1,
+  )
+  buffer.setUsage(DynamicDrawUsage)
+  ;[...MATRIX_SLOTS, ...STYLE_SLOTS].forEach((name, s) =>
+    geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, 4, s * 4)),
+  )
   geometry.instanceCount = 0
   return geometry
 }
@@ -63,16 +77,10 @@ export function writeInstance(
   index: number,
   rec: InstanceRecord,
 ): void {
-  const offset = index * 4
-  const e = rec.matrix.elements
-  for (let c = 0; c < 4; c++) {
-    const attr = geometry.getAttribute(MATRIX_SLOTS[c]!) as InstancedBufferAttribute
-    ;(attr.array as Float32Array).set(e.slice(c * 4, c * 4 + 4), offset)
-    attr.needsUpdate = true
-  }
-  for (const name of STYLE_SLOTS) {
-    const attr = geometry.getAttribute(name) as InstancedBufferAttribute
-    ;(attr.array as Float32Array).set(rec[name], offset)
-    attr.needsUpdate = true
-  }
+  const buffer = (geometry.getAttribute('m0') as InterleavedBufferAttribute).data
+  const array = buffer.array as Float32Array
+  const base = index * FLOATS_PER_INSTANCE
+  array.set(rec.matrix.elements, base) // columns m0..m3
+  STYLE_SLOTS.forEach((name, s) => array.set(rec[name], base + 16 + s * 4))
+  buffer.needsUpdate = true
 }

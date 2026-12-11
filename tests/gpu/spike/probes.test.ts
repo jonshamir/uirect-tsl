@@ -3,7 +3,8 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import {
   Color,
-  InstancedInterleavedBuffer,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   InterleavedBufferAttribute,
   InterpolationSamplingType,
   Matrix4,
@@ -11,7 +12,6 @@ import {
   MeshBasicNodeMaterial,
   Scene,
   Vector4,
-  type InstancedBufferGeometry,
 } from 'three/webgpu'
 import {
   Fn,
@@ -49,20 +49,22 @@ async function captureErrors<T>(fn: () => Promise<T>): Promise<{ result: T; erro
   return { result, errors: errors.filter((e) => !e.includes('GPU stall')) }
 }
 
-/** Re-packs a per-slot instance geometry into one interleaved buffer (stride 36 floats). */
-function interleave(source: InstancedBufferGeometry): InstancedBufferGeometry {
-  const count = source.getAttribute('a0').count
-  const target = createInstanceGeometry(0)
-  const slots = [...MATRIX_SLOTS, ...STYLE_SLOTS]
-  const data = new Float32Array(count * 36)
-  slots.forEach((name, s) => {
-    const src = source.getAttribute(name).array as Float32Array
-    for (let i = 0; i < count; i++) data.set(src.subarray(i * 4, i * 4 + 4), i * 36 + s * 4)
-  })
-  const buffer = new InstancedInterleavedBuffer(data, 36, 1)
-  slots.forEach((name, s) =>
-    target.setAttribute(name, new InterleavedBufferAttribute(buffer, 4, s * 4)),
-  )
+/**
+ * Unpacks the default interleaved instance geometry into one InstancedBufferAttribute per
+ * slot (the layout the spec started from). Only usable with materials that read at most
+ * 7 slots: WebGPU allows 8 vertex buffers per pipeline, and `position` takes one.
+ */
+function perSlot(source: InstancedBufferGeometry): InstancedBufferGeometry {
+  const target = new InstancedBufferGeometry()
+  target.setAttribute('position', source.getAttribute('position'))
+  target.setIndex(source.getIndex())
+  for (const name of [...MATRIX_SLOTS, ...STYLE_SLOTS]) {
+    const view = source.getAttribute(name) as InterleavedBufferAttribute
+    const data = new Float32Array(view.count * 4)
+    for (let i = 0; i < view.count; i++)
+      data.set([view.getX(i), view.getY(i), view.getZ(i), view.getW(i)], i * 4)
+    target.setAttribute(name, new InstancedBufferAttribute(data, 4))
+  }
   target.instanceCount = source.instanceCount
   return target
 }
@@ -75,13 +77,13 @@ describeBackends(
       renderer.setClearColor(new Color(0, 0, 0), 1)
       const camera = pixelCamera(GRID.size, GRID.size)
       const { scene, mesh } = makeGridScene(createSpikeMaterial())
-      const perSlot = await renderToFloat(renderer, scene, camera, GRID.size, GRID.size)
-      mesh.geometry = interleave(mesh.geometry as InstancedBufferGeometry)
-      const { result: interleaved, errors } = await captureErrors(() =>
+      const interleaved = await renderToFloat(renderer, scene, camera, GRID.size, GRID.size)
+      mesh.geometry = perSlot(mesh.geometry as InstancedBufferGeometry)
+      const { result: separate, errors } = await captureErrors(() =>
         renderToFloat(renderer, scene, camera, GRID.size, GRID.size),
       )
       expect(errors).toEqual([])
-      expect(maxAbsDiff(perSlot, interleaved)).toBeLessThanOrEqual(1 / 255)
+      expect(maxAbsDiff(separate, interleaved)).toBeLessThanOrEqual(1 / 255)
     })
   },
   { width: GRID.size, height: GRID.size },

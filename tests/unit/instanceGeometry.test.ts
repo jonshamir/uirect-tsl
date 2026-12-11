@@ -1,14 +1,22 @@
 import { describe, expect, test } from 'vitest'
-import { InstancedBufferAttribute, Matrix4 } from 'three/webgpu'
+import { InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4 } from 'three/webgpu'
 import {
+  FLOATS_PER_INSTANCE,
   MATRIX_SLOTS,
   STYLE_SLOTS,
   createInstanceGeometry,
   writeInstance,
 } from '../../src/core/instanceGeometry.ts'
 
+const component = (attr: InterleavedBufferAttribute, index: number) => [
+  attr.getX(index),
+  attr.getY(index),
+  attr.getZ(index),
+  attr.getW(index),
+]
+
 describe('createInstanceGeometry', () => {
-  test('has a unit quad plus nine instanced vec4 attributes', () => {
+  test('has a unit quad plus nine vec4 views of one interleaved instance buffer', () => {
     const geometry = createInstanceGeometry(1)
     const position = geometry.getAttribute('position')
     expect(position.count).toBe(4)
@@ -20,12 +28,21 @@ describe('createInstanceGeometry', () => {
     expect(geometry.getIndex()?.count).toBe(6)
     const slots = [...MATRIX_SLOTS, ...STYLE_SLOTS]
     expect(slots).toHaveLength(9)
-    for (const name of slots) {
-      const attr = geometry.getAttribute(name)
-      expect(attr).toBeInstanceOf(InstancedBufferAttribute)
+    expect(FLOATS_PER_INSTANCE).toBe(36)
+    // One GPU vertex buffer for all slots: WebGPU allows only 8 vertex buffers per pipeline.
+    const buffers = new Set<unknown>()
+    slots.forEach((name, s) => {
+      const attr = geometry.getAttribute(name) as InterleavedBufferAttribute
+      expect(attr).toBeInstanceOf(InterleavedBufferAttribute)
       expect(attr.itemSize).toBe(4)
+      expect(attr.offset).toBe(s * 4)
       expect(attr.count).toBe(1)
-    }
+      buffers.add(attr.data)
+    })
+    expect(buffers.size).toBe(1)
+    const [buffer] = buffers as Set<InstancedInterleavedBuffer>
+    expect(buffer).toBeInstanceOf(InstancedInterleavedBuffer)
+    expect(buffer!.stride).toBe(36)
     expect(geometry.instanceCount).toBe(0)
   })
 })
@@ -42,20 +59,19 @@ describe('writeInstance', () => {
       a3: [0.5, 0.6, 0.7, 0.8],
       a4: [0.5, 0, 0, -1],
     })
-    const m3 = geometry.getAttribute('m3').array
-    expect(Array.from(m3.slice(8, 12))).toEqual(matrix.elements.slice(12, 16))
-    const m0 = geometry.getAttribute('m0').array
-    expect(Array.from(m0.slice(8, 12))).toEqual(matrix.elements.slice(0, 4))
-    const a2 = geometry.getAttribute('a2').array
-    expect(Array.from(a2.slice(8, 12))).toEqual(Array.from(new Float32Array([0.1, 0.2, 0.3, 0.4])))
-    expect(Array.from(geometry.getAttribute('a4').array.slice(8, 12))).toEqual([0.5, 0, 0, -1])
-    // untouched neighbour
-    expect(Array.from(a2.slice(4, 8))).toEqual([0, 0, 0, 0])
+    const get = (name: string, i: number) =>
+      component(geometry.getAttribute(name) as InterleavedBufferAttribute, i)
+    expect(get('m0', 2)).toEqual(matrix.elements.slice(0, 4))
+    expect(get('m3', 2)).toEqual(matrix.elements.slice(12, 16))
+    expect(get('a2', 2)).toEqual(Array.from(new Float32Array([0.1, 0.2, 0.3, 0.4])))
+    expect(get('a4', 2)).toEqual([0.5, 0, 0, -1])
+    expect(get('a2', 1)).toEqual([0, 0, 0, 0]) // untouched neighbour
   })
 
-  test('flags written attributes for upload', () => {
+  test('flags the instance buffer for upload', () => {
     const geometry = createInstanceGeometry(1)
-    const before = (geometry.getAttribute('a0') as InstancedBufferAttribute).version
+    const buffer = (geometry.getAttribute('a0') as InterleavedBufferAttribute).data
+    const before = buffer.version
     writeInstance(geometry, 0, {
       matrix: new Matrix4(),
       a0: [1, 1, 0, 0],
@@ -64,8 +80,6 @@ describe('writeInstance', () => {
       a3: [0, 0, 0, 0],
       a4: [0, 0, 0, -1],
     })
-    expect((geometry.getAttribute('a0') as InstancedBufferAttribute).version).toBeGreaterThan(
-      before,
-    )
+    expect(buffer.version).toBeGreaterThan(before)
   })
 })

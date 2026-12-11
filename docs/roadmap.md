@@ -24,7 +24,7 @@ See [renderer-notes.md](renderer-notes.md) for evidence.
 
 - **Pixel width (M1 onward):** compute `pw = (|dFdx(p)·g| + |dFdy(p)·g|) · 1.1` from the SDF gradient `g`, not `fwidth(d) · 1.1`. The two agree where the SDF is smooth, but `fwidth(d)` doubles on the medial axis and made the backends disagree.
 - **Derivatives (all milestones):** hoisting is mandatory. three disables WGSL's derivative-uniformity check except in Firefox, where a derivative inside a branch fails validation.
-- **Style slots (M1, M2):** pass them as flat varyings (`setInterpolation(InterpolationSamplingType.FLAT)`), which works on both backends. Per-slot attributes stay the default; one interleaved buffer also works if upload size ever matters.
+- **Style slots (M1, M2):** pass them as flat varyings (`setInterpolation(InterpolationSamplingType.FLAT)`), which works on both backends. All nine slots live in **one interleaved buffer** (stride 36): WebGPU allows only 8 vertex buffers per pipeline, and one buffer per slot needed 10 (found in M1). M2's update ranges apply to that buffer.
 - **Mask table (M5):** a per-batch `uniformArray` works, and mutating its `Vector4`s uploads on the next render.
 - **Tone mapping (M4 docs):** `toneMapped = false` is ignored, so the README tells users to render UI with `NoToneMapping`. M7 may add a two-pass helper.
 - **Blend space (M3, M4):** the framebuffer blends in linear space, so edge and shadow tails read lighter than in Unity and CSS. M3's shadow-gallery comparison accounts for this before treating a difference as a bug.
@@ -50,7 +50,7 @@ See [renderer-notes.md](renderer-notes.md) for evidence.
 
 ### M2: Batch and instance store (detailed plan after M0)
 
-- [ ] `UIRectBatch` (Mesh + InstancedBufferGeometry): capacity growth, style attributes, update ranges, rebuild on topology change
+- [ ] `UIRectBatch` (Mesh + InstancedBufferGeometry, one interleaved instance buffer): capacity growth, update ranges, rebuild on topology change
 - [ ] `UIRect` proxy: style state, `setStyle`, matrix dirty tracking through `updateMatrixWorld`
 - [ ] Paint order: `zIndex`, insertion order, per-rect instance run
 - [ ] Bounding sphere for frustum culling

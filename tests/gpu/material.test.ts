@@ -1,0 +1,151 @@
+import { describe, expect, test } from 'vitest'
+import { Color, Group, OrthographicCamera, Scene, type Object3D } from 'three/webgpu'
+import { createUIRectMaterial } from '../../src/core/material.ts'
+import { describeBackends, maxAbsDiff, renderToFloat } from './backends.ts'
+import { pixelAt, pixelCamera } from './helpers/grid.ts'
+import { makeRectMesh, type TestRect } from './helpers/rects.ts'
+
+const S = 128
+const CLEAR = [0, 0, 0, 1]
+const BLUE = [0, 0, 1, 1] as const
+const RED = [1, 0, 0, 1] as const
+const TOL = 1 / 255
+
+function sceneOf(...objects: Object3D[]): Scene {
+  const scene = new Scene()
+  scene.add(...objects)
+  return scene
+}
+
+describeBackends(
+  'UIRect material, fill mode',
+  (_backend, getRenderer) => {
+    async function render(rects: TestRect[]): Promise<Float32Array> {
+      const renderer = getRenderer()
+      renderer.setClearColor(new Color(0, 0, 0), 1)
+      return renderToFloat(renderer, sceneOf(makeRectMesh(rects)), pixelCamera(S, S), S, S)
+    }
+    const at = (px: Float32Array, x: number, y: number) => pixelAt(px, S, x, y)
+    const centred = (r: Omit<TestRect, 'position'>): TestRect => ({ ...r, position: [64, 64, 0] })
+
+    test('fills the centre with the fill colour', async () => {
+      const fill = [0.2, 0.5, 0.8, 1] as const
+      const px = await render([centred({ size: [64, 64], fill })])
+      expect(maxAbsDiff(at(px, 64, 64), fill)).toBeLessThanOrEqual(TOL)
+    })
+
+    test('leaves pixels beyond the edge clear', async () => {
+      const px = await render([centred({ size: [64, 64], fill: BLUE })])
+      expect(at(px, 96, 64)).toEqual(CLEAR) // edge at x = 96
+      expect(at(px, 64, 31)).toEqual(CLEAR) // edge at y = 32
+      expect(maxAbsDiff(at(px, 94, 64), BLUE)).toBeLessThanOrEqual(TOL)
+    })
+
+    test('cuts rounded corners', async () => {
+      const px = await render([centred({ size: [64, 64], radii: [16, 16, 16, 16], fill: BLUE })])
+      expect(at(px, 34, 34)).toEqual(CLEAR)
+      expect(at(px, 93, 93)).toEqual(CLEAR)
+      expect(maxAbsDiff(at(px, 40, 40), BLUE)).toBeLessThanOrEqual(TOL)
+    })
+
+    describe('border alignment (8 px red border on a blue fill, right edge at x = 96)', () => {
+      const cases = [
+        { align: 0, red: 92, blue: 84, clear: 97 },
+        { align: 0.5, red: 96, blue: 88, clear: 101 },
+        { align: 1, red: 100, blue: 92, clear: 105 }, // outside: the quad grows
+      ] as const
+      for (const c of cases) {
+        test(`align ${c.align}`, async () => {
+          const px = await render([
+            centred({
+              size: [64, 64],
+              fill: BLUE,
+              border: { width: 8, color: RED, align: c.align },
+            }),
+          ])
+          expect(maxAbsDiff(at(px, c.red, 64), RED)).toBeLessThanOrEqual(TOL)
+          expect(maxAbsDiff(at(px, c.blue, 64), BLUE)).toBeLessThanOrEqual(TOL)
+          expect(at(px, c.clear, 64)).toEqual(CLEAR)
+        })
+      }
+    })
+
+    test('draws an outline when the fill is transparent', async () => {
+      const px = await render([
+        centred({ size: [64, 64], fill: [0, 0, 1, 0], border: { width: 8, color: RED, align: 0 } }),
+      ])
+      expect(maxAbsDiff(at(px, 92, 64), RED)).toBeLessThanOrEqual(TOL)
+      expect(at(px, 64, 64)).toEqual(CLEAR)
+    })
+
+    test('clamps radii to half the shorter side (pill)', async () => {
+      const px = await render([
+        centred({ size: [64, 32], radii: [9999, 9999, 9999, 9999], fill: BLUE }),
+      ])
+      expect(maxAbsDiff(at(px, 64, 64), BLUE)).toBeLessThanOrEqual(TOL)
+      expect(maxAbsDiff(at(px, 40, 64), BLUE)).toBeLessThanOrEqual(TOL)
+      expect(at(px, 33, 49)).toEqual(CLEAR)
+    })
+
+    test('a zero-size rect draws nothing and produces no NaN', async () => {
+      const px = await render([centred({ size: [0, 0], radii: [4, 4, 4, 4], fill: BLUE })])
+      expect(px.some(Number.isNaN)).toBe(false)
+      for (let i = 0; i < px.length; i += 4)
+        expect([px[i], px[i + 1], px[i + 2], px[i + 3]]).toEqual(CLEAR)
+    })
+
+    test('a zero-size rect with an outside border draws only a small dot, no NaN', async () => {
+      const px = await render([
+        centred({ size: [0, 0], fill: BLUE, border: { width: 2, color: RED, align: 1 } }),
+      ])
+      expect(px.some(Number.isNaN)).toBe(false)
+      for (let y = 0; y < S; y++)
+        for (let x = 0; x < S; x++)
+          if (Math.abs(x + 0.5 - 64) > 2 || Math.abs(y + 0.5 - 64) > 2)
+            expect(at(px, x, y), `pixel ${x},${y}`).toEqual(CLEAR)
+    })
+
+    test('is scale-free: a 0.001-scaled group with a matched camera renders the same', async () => {
+      const rect = centred({
+        size: [64, 48],
+        radii: [16, 4, 0, 24],
+        fill: [0.9, 0.6, 0.1, 0.8],
+        border: { width: 3, color: [0.1, 0.2, 0.9, 0.7], align: 0.5 },
+      })
+      const renderer = getRenderer()
+      renderer.setClearColor(new Color(0, 0, 0), 1)
+      const unit = await renderToFloat(
+        renderer,
+        sceneOf(makeRectMesh([rect])),
+        pixelCamera(S, S),
+        S,
+        S,
+      )
+      const group = new Group()
+      group.scale.setScalar(0.001)
+      group.add(makeRectMesh([rect]))
+      const k = 0.001 * S
+      const camera = new OrthographicCamera(0, k, k, 0, -1, 1)
+      camera.position.z = 0.5
+      camera.updateMatrixWorld()
+      const scaled = await renderToFloat(renderer, sceneOf(group), camera, S, S)
+      expect(maxAbsDiff(unit, scaled)).toBeLessThanOrEqual(TOL)
+    })
+  },
+  { width: S, height: S },
+)
+
+describe('createUIRectMaterial', () => {
+  test('returns one cached material per feature key', () => {
+    expect(createUIRectMaterial()).toBe(createUIRectMaterial())
+    expect(createUIRectMaterial({})).toBe(createUIRectMaterial({ bevel: false }))
+  })
+
+  test('rejects 0.2 features', () => {
+    expect(() => createUIRectMaterial({ bevel: true })).toThrow(
+      'uirect-tsl: bevel, map and mask arrive in 0.2',
+    )
+    expect(() => createUIRectMaterial({ map: true })).toThrow()
+    expect(() => createUIRectMaterial({ mask: true })).toThrow()
+  })
+})
