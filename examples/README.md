@@ -14,5 +14,7 @@ Every demo runs on `WebGPURenderer`. Add `?webgl` to the URL (before the `#`) to
 | `#/grid`        | Radius × border width × alignment on light and dark panels. Compare with the UIRect sample scene in Unity. |
 | `#/hairline`    | Borders of 0.25–2 units as the camera dollies out to 50×. Thin borders should fade smoothly, not break up. |
 | `#/orbit`       | A horizontal panel from an orbiting camera down to 85° incidence. Add `?polar=80` to freeze the angle.     |
+| `#/bench`       | 10,000 rects in one batch. Animate one rect or all of them; reads frame time and restyle + flush time.     |
+| `#/hover`       | R3F pointer events on rects: exact hit tests (cut corners miss) and `lerpStyle` easing.                    |
 
-The demos import `tests/gpu/helpers/rects.ts` to build rects until M2's `UIRectBatch` exists.
+Every demo except `#/spike` (the M0 spike material) draws through `UIRectBatch`.

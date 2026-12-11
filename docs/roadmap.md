@@ -50,16 +50,24 @@ See [renderer-notes.md](renderer-notes.md) for evidence.
 - [ ] Style grid compared by eye with a Unity capture (Jon)
 - [ ] No shimmer on the 0.5-unit border while orbiting (Jon, eye check)
 
-### M2: Batch and instance store (detailed plan after M0)
+### M2: Batch and instance store (plan: docs/plans/2026-12-11-m2.md)
 
-- [ ] `UIRectBatch` (Mesh + InstancedBufferGeometry, one interleaved instance buffer): capacity growth, update ranges, rebuild on topology change
-- [ ] `UIRect` proxy: style state, `setStyle`, matrix dirty tracking through `updateMatrixWorld`
-- [ ] Paint order: `zIndex`, insertion order, per-rect instance run
-- [ ] Bounding sphere for frustum culling
-- [ ] `raycast` with the CPU SDF hit test
-- [ ] Port `mergeStyle` and the `UIRectStyleTests` cases
+- [x] `UIRectBatch` (Mesh + InstancedBufferGeometry, one interleaved instance buffer): capacity growth, update ranges, rebuild on topology change
+- [x] `UIRect` proxy: style state, `setStyle`, matrix dirty tracking through `updateMatrixWorld`
+- [x] Paint order: `zIndex`, insertion order, per-rect instance run
+- [x] Bounding sphere for frustum culling
+- [x] `raycast` with the CPU SDF hit test
+- [x] Port `mergeStyle` and the `UIRectStyleTests` cases
 
-Exit: 10,000 rects draw in one call, and changing one rect's colour uploads only that rect's range.
+Exit: 10,000 rects draw in one call, and changing one rect's colour uploads only that rect's range. **Met** (`tests/gpu/batch.test.ts`: 1 draw call; 144 bytes uploaded, both backends).
+
+What M2 changed for later milestones:
+
+- The instance buffer is `StaticDrawUsage`: three r187 re-uploads `DynamicDrawUsage` buffers every render. Writes use update ranges.
+- The material sets `forceSinglePass`: three drew it twice (transparent and double-sided).
+- Shadow instances (modes 1 and 2) are packed in paint order now; the material zeroes their opacity until M3 replaces that guard with the shadow branches.
+- `lerpStyle` is in core (its tests are `UIRectStyleTests`), so M4 only binds it.
+- Restyling all 10,000 rects in a frame costs 3.6 ms of JS on an Apple-silicon Mac; one rect 0.1 ms.
 
 ### M3: Shadows
 

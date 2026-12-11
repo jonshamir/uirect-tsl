@@ -5,14 +5,18 @@ import { ColourCard } from './demos/ColourCard.tsx'
 import { GrazingOrbit } from './demos/GrazingOrbit.tsx'
 import { HairlineDistance } from './demos/HairlineDistance.tsx'
 import { StyleGrid } from './demos/StyleGrid.tsx'
+import { Bench } from './demos/Bench.tsx'
+import { Hover } from './demos/Hover.tsx'
 import { forceWebGL } from './backend.ts'
 
 const demos: Record<string, { title: string; component: ComponentType }> = {
-  spike: { title: 'M0 spike: 1,000 instanced rects', component: Spike },
+  spike: { title: 'Spike', component: Spike },
   'colour-card': { title: 'Colour card', component: ColourCard },
   grid: { title: 'Style grid', component: StyleGrid },
-  hairline: { title: 'Hairline at distance', component: HairlineDistance },
-  orbit: { title: 'Grazing orbit', component: GrazingOrbit },
+  hairline: { title: 'Hairline', component: HairlineDistance },
+  orbit: { title: 'Orbit', component: GrazingOrbit },
+  bench: { title: 'Bench', component: Bench },
+  hover: { title: 'Hover', component: Hover },
 }
 
 function route(): string {
@@ -36,7 +40,7 @@ function App() {
           </a>
         ))}
         <a href={forceWebGL ? location.pathname + location.hash : `?webgl${location.hash}`}>
-          backend: {forceWebGL ? 'WebGL2 (switch to WebGPU)' : 'WebGPU (switch to WebGL2)'}
+          {forceWebGL ? 'WebGL2 · switch to WebGPU' : 'WebGPU · switch to WebGL2'}
         </a>
       </nav>
       <div className="stage">{Demo ? <Demo /> : <p>Unknown demo: {name}</p>}</div>

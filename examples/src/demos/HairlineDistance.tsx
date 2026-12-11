@@ -2,7 +2,7 @@
 // smoothly rather than break up or shimmer.
 import { useMemo, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { makeRectMesh } from '@test-helpers/rects.ts'
+import { UIRectBatch } from 'uirect-tsl'
 import { rendererProps } from '../backend.ts'
 
 const WIDTHS = [0.25, 0.5, 1, 2]
@@ -17,19 +17,21 @@ function Rig({ distance }: { distance: number }) {
 
 export function HairlineDistance() {
   const [distance, setDistance] = useState(1)
-  const mesh = useMemo(
-    () =>
-      makeRectMesh(
-        WIDTHS.map((w, i) => ({
-          position: [(i - 1.5) * 220, 0, 0] as [number, number, number],
-          size: [200, 120] as [number, number],
-          radii: [16, 16, 16, 16] as const,
-          fill: [0.9, 0.9, 0.92, 1] as const,
-          border: { width: w, align: 0 as const, color: [0.02, 0.02, 0.02, 1] as const },
-        })),
-      ),
-    [],
-  )
+  const batch = useMemo(() => {
+    const b = new UIRectBatch()
+    WIDTHS.forEach((w, i) =>
+      b
+        .createRect({
+          size: [200, 120],
+          borderRadius: 16,
+          backgroundColor: '#f2f2f5',
+          borderWidth: w,
+          borderColor: '#111',
+        })
+        .position.set((i - 1.5) * 220, 0, 0),
+    )
+    return b
+  }, [])
   return (
     <>
       <label style={{ position: 'absolute', top: 40, left: 12, zIndex: 1 }}>
@@ -49,7 +51,7 @@ export function HairlineDistance() {
         background="#3a3f47"
       >
         <Rig distance={distance} />
-        <primitive object={mesh} />
+        <primitive object={batch} />
       </Canvas>
     </>
   )

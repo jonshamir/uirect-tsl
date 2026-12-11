@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { makeRectMesh, type TestRect } from '@test-helpers/rects.ts'
+import { UIRectBatch, type BorderAlign } from 'uirect-tsl'
 import { rendererProps } from '../backend.ts'
 
 /** `?polar=<degrees>` freezes the camera's elevation, for inspecting one angle. */
@@ -38,31 +38,28 @@ function Controls() {
 }
 
 export function GrazingOrbit() {
-  const mesh = useMemo(() => {
-    const rects: TestRect[] = [
-      {
-        size: [520, 360],
-        radii: [32, 32, 32, 32],
-        fill: [0.85, 0.87, 0.9, 1],
-        border: { width: 0.5, align: 0, color: [0, 0, 0, 1] },
-      },
-    ]
+  const batch = useMemo(() => {
+    const b = new UIRectBatch()
+    b.rotation.x = -Math.PI / 2 // lie flat, facing +Y
+    b.createRect({
+      size: [520, 360],
+      borderRadius: 32,
+      backgroundColor: '#eef0f3',
+      borderWidth: 0.5,
+      borderColor: '#000',
+    })
+    // Paint order keeps the cards over the panel without a depth offset.
     for (let i = 0; i < 3; i++)
       for (let j = 0; j < 2; j++)
-        rects.push({
-          position: [(i - 1) * 160, (j - 0.5) * 150, 0.01],
+        b.createRect({
           size: [140, 120],
-          radii: [12, 24, 12, 4],
-          fill: [0.05, 0.25, 0.75, 1],
-          border: {
-            width: [0.5, 2, 6][i]!,
-            align: ([0, 0.5, 1] as const)[i]!,
-            color: [1, 0.45, 0.1, 1],
-          },
-        })
-    const m = makeRectMesh(rects)
-    m.rotation.x = -Math.PI / 2 // lie flat, facing +Y
-    return m
+          borderRadius: [12, 24, 12, 4],
+          backgroundColor: '#3f88e0',
+          borderWidth: [0.5, 2, 6][i]!,
+          borderAlign: (['inside', 'middle', 'outside'] as BorderAlign[])[i]!,
+          borderColor: '#ffb070',
+        }).position.set((i - 1) * 160, (j - 0.5) * 150, 0)
+    return b
   }, [])
   return (
     <Canvas
@@ -71,7 +68,7 @@ export function GrazingOrbit() {
       background="#2b2f36"
     >
       <Controls />
-      <primitive object={mesh} />
+      <primitive object={batch} />
     </Canvas>
   )
 }

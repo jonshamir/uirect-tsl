@@ -2,52 +2,43 @@
 // equivalent UIRect sample scene in Unity.
 import { useMemo } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { Color } from 'three/webgpu'
-import { makeRectMesh, type TestRect } from '@test-helpers/rects.ts'
+import { UIRectBatch, type BorderAlign } from 'uirect-tsl'
 import { rendererProps } from '../backend.ts'
 
 const RADII = [0, 8, 32, 9999]
 const WIDTHS = [0, 1, 4, 12]
-const ALIGNS = [0, 0.5, 1] as const
+const ALIGNS: BorderAlign[] = ['inside', 'middle', 'outside']
 const CELL = { w: 96, h: 80 }
 const RECT: [number, number] = [64, 48]
 
-const linear = (hex: string, alpha = 1): [number, number, number, number] => {
-  const c = new Color(hex) // three converts sRGB hex to linear working space
-  return [c.r, c.g, c.b, alpha]
-}
-
-function panel(dark: boolean, top: number): TestRect[] {
+function addPanel(batch: UIRectBatch, dark: boolean, top: number) {
   const cols = WIDTHS.length * ALIGNS.length
   const width = cols * CELL.w
   const height = RADII.length * CELL.h
-  const rects: TestRect[] = [
-    {
-      position: [0, top - height / 2, 0],
+  batch
+    .createRect({
       size: [width + 32, height + 32],
-      radii: [24, 24, 24, 24],
-      fill: linear(dark ? '#1f2329' : '#eef0f3'),
-    },
-  ]
+      borderRadius: 24,
+      backgroundColor: dark ? '#1f2329' : '#eef0f3',
+    })
+    .position.set(0, top - height / 2, 0)
   RADII.forEach((r, row) =>
     WIDTHS.forEach((w, wi) =>
       ALIGNS.forEach((align, ai) => {
         const col = wi * ALIGNS.length + ai
-        rects.push({
-          position: [(col + 0.5) * CELL.w - width / 2, top - (row + 0.5) * CELL.h, 0],
-          size: RECT,
-          radii: [r, r, r, r],
-          fill: linear('#4a90e2'),
-          border: {
-            width: w,
-            align,
-            color: dark ? linear('#ffffff', 0.8) : linear('#000000', 0.6),
-          },
-        })
+        batch
+          .createRect({
+            size: RECT,
+            borderRadius: r,
+            backgroundColor: '#4a90e2',
+            borderWidth: w,
+            borderAlign: align,
+            borderColor: dark ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0, 0, 0, 0.6)',
+          })
+          .position.set((col + 0.5) * CELL.w - width / 2, top - (row + 0.5) * CELL.h, 0)
       }),
     ),
   )
-  return rects
 }
 
 const GRID_W = WIDTHS.length * ALIGNS.length * CELL.w + 64
@@ -66,9 +57,12 @@ function FitZoom() {
 }
 
 export function StyleGrid() {
-  const mesh = useMemo(() => {
+  const batch = useMemo(() => {
+    const b = new UIRectBatch()
     const h = RADII.length * CELL.h
-    return makeRectMesh([...panel(false, h + 24), ...panel(true, -24)])
+    addPanel(b, false, h + 24)
+    addPanel(b, true, -24)
+    return b
   }, [])
   return (
     <>
@@ -83,7 +77,7 @@ export function StyleGrid() {
         background="#808080"
       >
         <FitZoom />
-        <primitive object={mesh} />
+        <primitive object={batch} />
       </Canvas>
     </>
   )

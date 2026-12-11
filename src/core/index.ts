@@ -12,3 +12,20 @@ export {
   type Vec4,
 } from './instanceGeometry.ts'
 export { createUIRectMaterial, type UIRectMaterialFeatures } from './material.ts'
+export { UIRectBatch, type UIRectBatchOptions } from './UIRectBatch.ts'
+export { UIRect } from './UIRect.ts'
+export {
+  ALIGN_VALUE,
+  DEFAULT_SHADOW,
+  DEFAULT_STYLE,
+  isShadowVisible,
+  mergeStyle,
+  resolveStyle,
+  type BorderAlign,
+  type ResolvedShadow,
+  type ResolvedStyle,
+  type ShadowStyle,
+  type UIRectStyle,
+} from './style.ts'
+export { lerpStyle } from './lerp.ts'
+export { parseColor, type ColorInput, type RGBA } from './colorInput.ts'
