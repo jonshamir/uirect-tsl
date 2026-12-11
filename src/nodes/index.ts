@@ -3,3 +3,4 @@
 export { edgeCoverage, smoothRamp } from './ramp.ts'
 export type { FloatNode, Vec2Node, Vec3Node, Vec4Node } from './types.ts'
 export { sdgRoundedBox } from './sdf.ts'
+export { border } from './border.ts'
