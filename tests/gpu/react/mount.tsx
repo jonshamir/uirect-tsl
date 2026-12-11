@@ -57,8 +57,7 @@ export async function mount(
   root.render(tree(children))
   const state = await created
   await settle()
-  const renderer = ((state as unknown as { renderer?: WebGPURenderer }).renderer ??
-    state.gl) as unknown as WebGPURenderer
+  const renderer = (state as unknown as { renderer: WebGPURenderer }).renderer
   return {
     state,
     renderer,

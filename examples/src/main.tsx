@@ -8,6 +8,8 @@ import { StyleGrid } from './demos/StyleGrid.tsx'
 import { Bench } from './demos/Bench.tsx'
 import { Hover } from './demos/Hover.tsx'
 import { Shadows } from './demos/Shadows.tsx'
+import { Card } from './demos/Card.tsx'
+import { SphereMenu } from './demos/SphereMenu.tsx'
 import { forceWebGL } from './backend.ts'
 
 const demos: Record<string, { title: string; component: ComponentType }> = {
@@ -19,6 +21,8 @@ const demos: Record<string, { title: string; component: ComponentType }> = {
   bench: { title: 'Bench', component: Bench },
   hover: { title: 'Hover', component: Hover },
   shadows: { title: 'Shadows', component: Shadows },
+  card: { title: 'Card', component: Card },
+  'sphere-menu': { title: 'Sphere menu', component: SphereMenu },
 }
 
 function route(): string {

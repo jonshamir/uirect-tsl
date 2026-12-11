@@ -5,7 +5,8 @@
 import { useEffect, useMemo } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { UIRectBatch, type ShadowStyle, type UIRectStyle } from 'uirect-tsl'
+import type { ShadowStyle, UIRectStyle } from 'uirect-tsl'
+import { UIRect, UIRectBatch } from 'uirect-tsl/react'
 import { rendererProps } from '../backend.ts'
 
 const orbit = new URLSearchParams(location.search).has('orbit')
@@ -82,19 +83,26 @@ const ROWS: Item[][] = [
 const GRID_W = 4 * CELL.w + 48
 const GRID_H = ROWS.length * CELL.h + 48
 
-function build(): UIRectBatch {
-  const batch = new UIRectBatch()
-  batch
-    .createRect({ size: [GRID_W, GRID_H], borderRadius: 24, backgroundColor: '#e4e7ec' })
-    .position.set(0, 0, -1)
-  ROWS.forEach((row, r) =>
-    row.forEach((item, c) => {
-      batch
-        .createRect(item.style)
-        .position.set((c - 1.5) * CELL.w, ((ROWS.length - 1) / 2 - r) * CELL.h + 8, 0)
-    }),
+function Gallery() {
+  return (
+    <UIRectBatch>
+      <UIRect
+        size={[GRID_W, GRID_H]}
+        borderRadius={24}
+        backgroundColor="#e4e7ec"
+        position={[0, 0, -1]}
+      />
+      {ROWS.flatMap((row, r) =>
+        row.map((item, c) => (
+          <UIRect
+            key={`${r}-${c}`}
+            {...item.style}
+            position={[(c - 1.5) * CELL.w, ((ROWS.length - 1) / 2 - r) * CELL.h + 8, 0]}
+          />
+        )),
+      )}
+    </UIRectBatch>
   )
-  return batch
 }
 
 function Labels() {
@@ -157,7 +165,6 @@ function Orbit() {
 }
 
 export function Shadows() {
-  const batch = useMemo(build, [])
   return (
     <>
       <Labels />
@@ -168,7 +175,7 @@ export function Shadows() {
           background="#808080"
         >
           <Orbit />
-          <primitive object={batch} />
+          <Gallery />
         </Canvas>
       ) : (
         <Canvas
@@ -178,7 +185,7 @@ export function Shadows() {
           background="#808080"
         >
           <FitZoom />
-          <primitive object={batch} />
+          <Gallery />
         </Canvas>
       )}
     </>

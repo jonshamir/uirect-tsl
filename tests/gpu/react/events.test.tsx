@@ -7,7 +7,7 @@ import { SIZE, mount, settle, type Mounted } from './mount.tsx'
 
 /** Dispatches a pointer event at world (x, y) (1 unit = 1 px, origin at the canvas centre). */
 function fire(m: Mounted, type: string, x: number, y: number) {
-  const canvas = (m.state.gl as unknown as { domElement: HTMLCanvasElement }).domElement
+  const canvas = m.renderer.domElement
   const init = {
     bubbles: true,
     cancelable: true,

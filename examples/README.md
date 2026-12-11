@@ -15,7 +15,9 @@ Every demo runs on `WebGPURenderer`. Add `?webgl` to the URL (before the `#`) to
 | `#/hairline`    | Borders of 0.25–2 units as the camera dollies out to 50×. Thin borders should fade smoothly, not break up.                                                                                    |
 | `#/orbit`       | A horizontal panel from an orbiting camera down to 85° incidence. Add `?polar=80` to freeze the angle.                                                                                        |
 | `#/bench`       | 10,000 rects in one batch. Animate one rect or all of them; reads frame time and restyle + flush time.                                                                                        |
-| `#/hover`       | R3F pointer events on rects: exact hit tests (cut corners miss) and `lerpStyle` easing.                                                                                                       |
+| `#/hover`       | `<UIRect>` pointer events: exact hit tests (cut corners miss) and spring-driven `lerpStyle`.                                                                                                  |
 | `#/shadows`     | Shadow gallery: drop blur × spread, mixed radii, thin bar, small blur under a large radius, inset spread, offset and depth. Orthographic for Unity comparison; `?orbit` shows inset parallax. |
+| `#/card`        | A card from declarative `<UIRect>`s; the button's hover and press are springs applied through its ref (no React renders).                                                                     |
+| `#/sphere-menu` | Port of UIRect's SphereMenu sample: 42 items on an icosphere, drag to spin, hover border, press push, click ripple.                                                                           |
 
 Every demo except `#/spike` (the M0 spike material) draws through `UIRectBatch`.

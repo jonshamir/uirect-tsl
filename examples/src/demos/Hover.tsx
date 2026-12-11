@@ -1,9 +1,12 @@
-// Pointer events through R3F: each card hit-tests with UIRect.raycast (rounded corners and
-// outside borders included) and eases between two styles with lerpStyle.
-import { useMemo, useRef } from 'react'
+// Pointer events through R3F on declarative <UIRect>s: each card hit-tests exactly (rounded
+// corners and outside borders included) and springs between two styles with lerpStyle,
+// applied through its ref so animation causes no React renders.
+import { useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { UIRectBatch, lerpStyle, type UIRect, type UIRectStyle } from 'uirect-tsl'
+import { lerpStyle, type UIRect as CoreUIRect, type UIRectStyle } from 'uirect-tsl'
+import { UIRect, UIRectBatch } from 'uirect-tsl/react'
 import { rendererProps } from '../backend.ts'
+import { useSpring } from '../spring.ts'
 
 const REST: UIRectStyle = {
   size: [120, 80],
@@ -20,39 +23,30 @@ const HOVER: UIRectStyle = {
   borderColor: '#ffffff',
 }
 
-function Card({ rect }: { rect: UIRect }) {
-  const target = useRef(0)
-  const t = useRef(0)
+function Card({ position }: { position: [number, number, number] }) {
+  const ref = useRef<CoreUIRect>(null)
+  const spring = useSpring(0, 300, 0.8)
   useFrame((_, delta) => {
-    const next = t.current + (target.current - t.current) * Math.min(1, delta * 12)
-    if (Math.abs(next - t.current) < 1e-4) return
-    t.current = next
-    rect.setStyle(lerpStyle(REST, HOVER, next))
+    if (spring.step(delta)) ref.current?.setStyle(lerpStyle(REST, HOVER, spring.value))
   })
   return (
-    <primitive
-      object={rect}
-      onPointerOver={(e: { stopPropagation(): void }) => {
+    <UIRect
+      ref={ref}
+      {...REST}
+      position={position}
+      onPointerOver={(e) => {
         e.stopPropagation()
-        target.current = 1
+        spring.target = 1
       }}
-      onPointerOut={() => (target.current = 0)}
+      onPointerOut={() => (spring.target = 0)}
     />
   )
 }
 
 export function Hover() {
-  const { batch, rects } = useMemo(() => {
-    const b = new UIRectBatch()
-    const rs: UIRect[] = []
-    for (let i = 0; i < 4; i++)
-      for (let j = 0; j < 3; j++) {
-        const rect = b.createRect(REST)
-        rect.position.set((i - 1.5) * 170, (j - 1) * 120, 0)
-        rs.push(rect)
-      }
-    return { batch: b, rects: rs }
-  }, [])
+  const cards: [number, number, number][] = []
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 3; j++) cards.push([(i - 1.5) * 170, (j - 1) * 120, 0])
   return (
     <Canvas
       renderer={rendererProps}
@@ -60,11 +54,11 @@ export function Hover() {
       camera={{ position: [0, 0, 10] }}
       background="#16191d"
     >
-      <primitive object={batch}>
-        {rects.map((rect) => (
-          <Card key={rect.id} rect={rect} />
+      <UIRectBatch>
+        {cards.map((p) => (
+          <Card key={p.join()} position={p} />
         ))}
-      </primitive>
+      </UIRectBatch>
     </Canvas>
   )
 }
