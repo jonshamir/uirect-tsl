@@ -6,3 +6,4 @@ __screenshots__/
 .vitest-attachments/
 *.log
 .DS_Store
+.vitest/
