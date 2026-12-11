@@ -105,7 +105,7 @@ What M3 changed for later milestones:
 - [x] Nested masks through the parent index, up to four deep
 - [x] Hit tests respect masks; React `<UIRectMask>` and `useRoundedClip`; `#/masking` demo; `rotated-mask` golden
 
-### M6: Bevels, texture fill and 0.2.0
+### M6: Bevels, texture fill and 0.2.0 — plan: [2026-12-11-m6](plans/2026-12-11-m6.md)
 
 - [ ] `bevel` node with light direction as a uniform
 - [ ] `map` variant and a video-texture demo
