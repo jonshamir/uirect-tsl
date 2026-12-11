@@ -3,14 +3,21 @@ import {
   Fn,
   If,
   attribute,
+  cameraProjectionMatrix,
   clamp,
+  dot,
+  float,
   mat4,
   max,
   min,
+  mix,
+  modelViewMatrix,
+  normalize,
   positionGeometry,
   select,
   varying,
   vec2,
+  vec3,
   vec4,
 } from 'three/tsl'
 import { border } from '../nodes/border.ts'
@@ -34,7 +41,8 @@ const cache = new Map<string, MeshBasicNodeMaterial>()
 /**
  * The material every batch draws with: reads the per-instance slots `m0..m3` and `a0..a4`
  * (see `createInstanceGeometry`) by name, so one instance serves every batch with the same
- * features. Draws fills (with borders) and drop shadows; bevel, map and mask arrive in 0.2.
+ * features. Draws fills (with borders), drop shadows and inset shadows; bevel, map and mask
+ * arrive in 0.2.
  */
 export function createUIRectMaterial(features: UIRectMaterialFeatures = {}): MeshBasicNodeMaterial {
   const { bevel = false, map = false, mask = false } = features
@@ -47,6 +55,9 @@ export function createUIRectMaterial(features: UIRectMaterialFeatures = {}): Mes
   }
   return material
 }
+
+/** Column `i` of a mat4 node (`.element()` exists at runtime but @types/three omits it). */
+const columnOf = (m: unknown, i: number) => (m as { element(index: number): Vec4Node }).element(i)
 
 const flat = <T extends Vec4Node>(name: string): T =>
   varying(attribute(name, 'vec4'), `uirect_${name}`).setInterpolation(
@@ -85,6 +96,19 @@ function buildMaterial(): MeshBasicNodeMaterial {
   )
   material.positionNode = matrix.mul(vec4(p, 0, 1)).xyz
 
+  // Vertex-to-camera vector in rect-local units, for the inset shadow's depth parallax.
+  // Built in view space: toward the eye for a perspective camera, along +z for an orthographic
+  // one (P[3][3] is 1 for orthographic, 0 for perspective). Mapped to the rect's frame by
+  // projecting on the columns of modelView · instance, which needs no inverse for rotation and
+  // scale (shear is ignored).
+  const toView = modelViewMatrix.mul(matrix)
+  const positionView = toView.mul(vec4(p, 0, 1)).xyz
+  const orthographic = columnOf(cameraProjectionMatrix, 3).w
+  const eye = mix(positionView.negate(), vec3(0, 0, 1), orthographic)
+  const column = (i: number) => columnOf(toView, i).xyz
+  const toLocal = (i: number) => dot(eye, column(i)).div(max(dot(column(i), column(i)), 1e-30))
+  const vView = varying(vec3(toLocal(0), toLocal(1), toLocal(2)), 'uirect_view') as Vec3Node
+
   // Fragment. Style slots arrive flat; derivatives are taken before any branch.
   const vP = varying(p, 'uirect_p') as Vec2Node
   const a0 = flat('a0') // width, height, mode, effect (border width or blur)
@@ -111,17 +135,40 @@ function buildMaterial(): MeshBasicNodeMaterial {
       const composite = over(fill, stroke)
       const alpha = composite.w.mul(edgeCoverage(dist, band.x as FloatNode, pwv))
       out.assign(vec4(srgbToLinear(composite.xyz as Vec3Node), alpha))
-    }).ElseIf(a0.z.equal(RectMode.DropShadow), () => {
-      // The rect moved by the offset (in the matrix) and grown by CSS spread. As in UIRect,
-      // the box shrinks by a pixel so a hard shadow hides under the fill's antialiased edge,
-      // and σ never drops below a third of a pixel.
-      const sigma = max(a0.w.mul(0.5), pwv.div(3)) as FloatNode
-      const grow = a3.x.sub(pwv)
-      const box = max(half.add(grow), vec2(0)) as Vec2Node
-      const boxRadii = clamp(radii.add(grow), 0, min(box.x, box.y)) as Vec4Node
-      const coverage = blurredRoundedBoxCoverage(vP, box, sigma, boxRadii)
-      out.assign(vec4(a2.xyz, a2.w.mul(coverage)))
     })
+      .ElseIf(a0.z.equal(RectMode.DropShadow), () => {
+        // The rect moved by the offset (in the matrix) and grown by CSS spread. As in UIRect,
+        // the box shrinks by a pixel so a hard shadow hides under the fill's antialiased edge,
+        // and σ never drops below a third of a pixel.
+        const sigma = max(a0.w.mul(0.5), pwv.div(3)) as FloatNode
+        const grow = a3.x.sub(pwv)
+        const box = max(half.add(grow), vec2(0)) as Vec2Node
+        const boxRadii = clamp(radii.add(grow), 0, min(box.x, box.y)) as Vec4Node
+        const coverage = blurredRoundedBoxCoverage(vP, box, sigma, boxRadii)
+        out.assign(vec4(a2.xyz, a2.w.mul(coverage)))
+      })
+      .Else(() => {
+        // Inset: the rect shrunk by spread and moved by the offset, plus parallax for its depth
+        // offset (negative z is behind the surface). Shadow is drawn where that box does not
+        // cover, inside the rect only.
+        const spread = a3.w
+        const sigma = max(a0.w.mul(0.5), pwv.div(3)) as FloatNode
+        const innerHalf = half.sub(spread) as Vec2Node
+        const innerRadii = clamp(
+          radii.sub(spread),
+          0,
+          max(min(innerHalf.x, innerHalf.y), 0),
+        ) as Vec4Node
+        const view = normalize(vView)
+        // Push z off zero on its own side, so an edge-on view stays finite and a view from
+        // behind mirrors the parallax instead of flipping through infinity.
+        const zSafe = select(view.z.greaterThanEqual(0), max(view.z, 1e-4), min(view.z, -1e-4))
+        const parallax = view.xy.negate().div(zSafe).mul(a3.z)
+        const q = vP.sub(a3.xy).sub(parallax) as Vec2Node
+        const coverage = blurredRoundedBoxCoverage(q, innerHalf, sigma, innerRadii)
+        const inside = edgeCoverage(dist, float(0), pwv)
+        out.assign(vec4(a2.xyz, a2.w.mul(coverage.oneMinus()).mul(inside)))
+      })
     return out
   })() as Vec4Node
 

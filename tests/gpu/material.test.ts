@@ -58,16 +58,6 @@ describeBackends(
       return renderToFloat(renderer, sceneOf(mesh), pixelCamera(S, S), S, S)
     }
 
-    test('inset shadow instances (mode 2) draw nothing until inset shadows land', async () => {
-      const px = await renderStyle({
-        size: [32, 32],
-        backgroundColor: 'transparent',
-        boxShadow: [{ inset: true, color: '#0f0', blur: 0, spread: 4, offset: [0, 0, 0] }],
-      })
-      expect(at(px, 64, 64)).toEqual(CLEAR)
-      expect(at(px, 50, 64)).toEqual(CLEAR) // inside the inset band
-    })
-
     test('draws in a single pass despite being transparent and double-sided', () => {
       const scene = sceneOf(makeRectMesh([centred({ size: [8, 8], fill: BLUE })]))
       expect(countDrawCalls(getRenderer(), scene, pixelCamera(S, S))).toBe(1)

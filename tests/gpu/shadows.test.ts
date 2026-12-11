@@ -1,10 +1,11 @@
-import { expect, test } from 'vitest'
-import { Color, Matrix4, Mesh, Scene } from 'three/webgpu'
+import { describe, expect, test } from 'vitest'
+import { Color, Matrix4, Mesh, PerspectiveCamera, Scene, type Camera } from 'three/webgpu'
 import { createInstanceGeometry } from '../../src/core/instanceGeometry.ts'
 import { createUIRectMaterial } from '../../src/core/material.ts'
 import { writeRun } from '../../src/core/pack.ts'
 import { resolveStyle, type UIRectStyle } from '../../src/core/style.ts'
 import { sdgRoundedBox, type Vec2, type Vec4 } from '../../src/reference/sdf.ts'
+import { edgeCoverage } from '../../src/reference/ramp.ts'
 import { blurredRoundedBoxCoverage } from '../../src/reference/shadow.ts'
 import { describeBackends, renderToFloat } from './backends.ts'
 import { pixelAt, pixelCamera } from './helpers/grid.ts'
@@ -17,7 +18,7 @@ async function renderStyle(
   renderer: Parameters<typeof renderToFloat>[0],
   style: UIRectStyle,
   matrix = new Matrix4().makeTranslation(C, C, 0),
-  camera = pixelCamera(S, S),
+  camera: Camera = pixelCamera(S, S),
 ): Promise<Float32Array> {
   const geometry = createInstanceGeometry(8)
   const array = (geometry.getAttribute('m0') as unknown as { data: { array: Float32Array } }).data
@@ -136,6 +137,169 @@ describeBackends(
       expect(px.some(Number.isNaN)).toBe(false)
       expect(pixelAt(px, S, 10, S / 2)[0]).toBeCloseTo(1, 3)
       expect(pixelAt(px, S, S - 10, S / 2)[0]).toBe(0)
+    })
+  },
+  { width: S, height: S },
+)
+
+interface InsetCase {
+  size: Vec2
+  radii: Vec4
+  blur: number
+  spread: number
+  offset: Vec2
+  /** Depth offset: an orthographic view shows no parallax, so it must not change the image. */
+  z?: number
+}
+
+/**
+ * The inset shadow's expected alpha at pixel (x, y) in the ortho front view (no parallax):
+ * `(1 − coverage of the inner box) · edge coverage`, with the inner box `half − spread`
+ * shifted by the offset, and pixel width and σ as for drop shadows.
+ */
+function expectedInset(c: InsetCase, x: number, y: number): number {
+  const p: Vec2 = [x + 0.5 - C, y + 0.5 - C]
+  const half: Vec2 = [c.size[0] / 2, c.size[1] / 2]
+  const limit = Math.min(half[0], half[1])
+  const radii = c.radii.map((r) => Math.min(Math.max(r, 0), limit)) as unknown as Vec4
+  const [d, gx, gy] = sdgRoundedBox(p, half, radii)
+  const pw = (Math.abs(gx) + Math.abs(gy)) * 1.1
+  const sigma = Math.max(c.blur / 2, pw / 3)
+  const inner: Vec2 = [half[0] - c.spread, half[1] - c.spread]
+  const innerLimit = Math.max(0, Math.min(inner[0], inner[1]))
+  const innerRadii = radii.map((r) =>
+    Math.min(Math.max(r - c.spread, 0), innerLimit),
+  ) as unknown as Vec4
+  const q: Vec2 = [p[0] - c.offset[0], p[1] - c.offset[1]]
+  return (1 - blurredRoundedBoxCoverage(q, inner, sigma, innerRadii)) * edgeCoverage(d, 0, pw)
+}
+
+const INSET_CASES: [string, InsetCase][] = [
+  ['hard band', { size: [64, 48], radii: [0, 0, 0, 0], blur: 0, spread: 8, offset: [0, 0] }],
+  ['offset', { size: [64, 48], radii: [12, 12, 12, 12], blur: 4, spread: 0, offset: [6, -3] }],
+  [
+    'mixed radii, blur and spread',
+    { size: [80, 60], radii: [4, 24, 30, 0], blur: 12, spread: 3, offset: [0, 0] },
+  ],
+  [
+    'depth offset under an orthographic camera (no parallax)',
+    { size: [64, 48], radii: [8, 8, 8, 8], blur: 2, spread: 4, offset: [0, 0], z: -30 },
+  ],
+  [
+    'spread larger than the rect',
+    { size: [40, 30], radii: [8, 8, 8, 8], blur: 0, spread: 1000, offset: [0, 0] },
+  ],
+]
+
+/** Sum of red along the middle row, left and right of the canvas centre. */
+function rowHalves(px: Float32Array): [number, number] {
+  let left = 0
+  let right = 0
+  for (let x = 0; x < S; x++) {
+    const r = pixelAt(px, S, x, S / 2)[0]!
+    if (x < S / 2) left += r
+    else right += r
+  }
+  return [left, right]
+}
+
+function perspective(x: number, z: number): PerspectiveCamera {
+  const camera = new PerspectiveCamera(40, 1, 1, 1000)
+  camera.position.set(x, 0, z)
+  camera.lookAt(0, 0, 0)
+  camera.updateMatrixWorld()
+  return camera
+}
+
+describeBackends(
+  'UIRect material, inset shadows',
+  (_backend, getRenderer) => {
+    test.each(INSET_CASES)('%s matches the CPU twin at every pixel (≤ 2/255)', async (_name, c) => {
+      const px = await renderStyle(getRenderer(), {
+        size: c.size,
+        borderRadius: c.radii,
+        backgroundColor: 'transparent',
+        boxShadow: [
+          {
+            inset: true,
+            color: '#f00',
+            blur: c.blur,
+            spread: c.spread,
+            offset: [...c.offset, c.z ?? 0],
+          },
+        ],
+      })
+      expect(px.some(Number.isNaN)).toBe(false)
+      let worst = 0
+      let at = ''
+      for (let y = 0; y < S; y++)
+        for (let x = 0; x < S; x++) {
+          const [r, g, b] = pixelAt(px, S, x, y)
+          const e = Math.max(Math.abs(r! - expectedInset(c, x, y)), g!, b!)
+          if (!(e <= worst)) {
+            worst = e
+            at = `(${x}, ${y}): got ${r}, want ${expectedInset(c, x, y)}`
+          }
+        }
+      expect(worst, at).toBeLessThanOrEqual(2 / 255)
+    })
+
+    test('paints over the fill, inside the rect only', async () => {
+      const px = await renderStyle(getRenderer(), {
+        size: [64, 64],
+        backgroundColor: '#00f',
+        boxShadow: [{ inset: true, color: '#f00', blur: 0, spread: 8, offset: [0, 0, 0] }],
+      })
+      expect(pixelAt(px, S, C - 28, C).slice(0, 3)).toEqual([1, 0, 0]) // 4 px inside the edge
+      expect(pixelAt(px, S, C, C).slice(0, 3)).toEqual([0, 0, 1]) // centre: the fill
+      expect(pixelAt(px, S, C - 36, C).slice(0, 3)).toEqual([0, 0, 0]) // outside the rect
+    })
+
+    describe('depth offset (negative z: behind the surface)', () => {
+      const style = (z: number): UIRectStyle => ({
+        size: [60, 60],
+        backgroundColor: 'transparent',
+        boxShadow: [{ inset: true, color: '#f00', blur: 0, spread: 3, offset: [0, 0, z] }],
+      })
+      const identity = new Matrix4()
+
+      test('does not shift the shadow seen straight on', async () => {
+        const [left, right] = rowHalves(
+          await renderStyle(getRenderer(), style(-10), identity, perspective(0, 150)),
+        )
+        expect(Math.abs(left - right)).toBeLessThan(0.5)
+      })
+
+      test('seen from +x, thickens the shadow on the −x inner edge; mirrored from −x', async () => {
+        const [l1, r1] = rowHalves(
+          await renderStyle(getRenderer(), style(-10), identity, perspective(60, 150)),
+        )
+        expect(l1).toBeGreaterThan(r1 + 4)
+        const [l2, r2] = rowHalves(
+          await renderStyle(getRenderer(), style(-10), identity, perspective(-60, 150)),
+        )
+        expect(r2).toBeGreaterThan(l2 + 4)
+        expect(l1).toBeCloseTo(r2, 0)
+      })
+
+      test('has no effect at z = 0 seen from the side', async () => {
+        const [a, b] = rowHalves(
+          await renderStyle(getRenderer(), style(0), identity, perspective(60, 150)),
+        )
+        // Perspective alone makes the nearer (+x) band slightly wider on screen.
+        expect(Math.abs(a - b)).toBeLessThan(2)
+      })
+
+      test('stays finite seen from behind and nearly edge-on', async () => {
+        for (const camera of [
+          perspective(0, -150),
+          perspective(150, 0.01),
+          perspective(150, -0.01),
+        ]) {
+          const px = await renderStyle(getRenderer(), style(-10), identity, camera)
+          expect(px.some((v) => !Number.isFinite(v))).toBe(false)
+        }
+      })
     })
   },
   { width: S, height: S },
