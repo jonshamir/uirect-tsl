@@ -97,7 +97,7 @@ What M3 changed for later milestones:
 - [ ] README and live examples: card, spring hover button, shadow gallery, SphereMenu port
 - [ ] Golden-image CI for both backends; publish 0.1.0
 
-### M5: Rounded masking
+### M5: Rounded masking — plan: [2026-12-11-m5](plans/2026-12-11-m5.md)
 
 - [ ] Mask table uniform and `UIRectMask`
 - [ ] `roundedClipCoverage` and the masked material variant
