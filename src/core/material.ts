@@ -56,6 +56,9 @@ function buildMaterial(): MeshBasicNodeMaterial {
     side: DoubleSide,
   })
   material.toneMapped = false
+  // three draws transparent double-sided materials twice (back faces, then front faces). A
+  // flat quad shows one side at a time, so one pass draws the same image at half the cost.
+  material.forceSinglePass = true
 
   // Vertex: grow the unit quad by the outside part of the border, then place it.
   const a0v = attribute('a0', 'vec4') as Vec4Node

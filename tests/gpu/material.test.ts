@@ -5,6 +5,7 @@ import { createUIRectMaterial } from '../../src/core/material.ts'
 import { runLength, writeRun } from '../../src/core/pack.ts'
 import { resolveStyle, type UIRectStyle } from '../../src/core/style.ts'
 import {
+  countDrawCalls,
   createRenderer,
   describeBackends,
   maxAbsDiff,
@@ -68,6 +69,11 @@ describeBackends(
       })
       expect(at(px, 104, 64)).toEqual(CLEAR) // where the drop shadow would be
       expect(at(px, 64, 64)).toEqual(CLEAR) // where the inset shadow would be
+    })
+
+    test('draws in a single pass despite being transparent and double-sided', () => {
+      const scene = sceneOf(makeRectMesh([centred({ size: [8, 8], fill: BLUE })]))
+      expect(countDrawCalls(getRenderer(), scene, pixelCamera(S, S))).toBe(1)
     })
 
     test('fills the centre with the fill colour', async () => {

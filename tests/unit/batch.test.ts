@@ -1,0 +1,250 @@
+import {
+  Group,
+  Matrix4,
+  Raycaster,
+  Scene,
+  type Intersection,
+  type InterleavedBufferAttribute,
+} from 'three/webgpu'
+import { describe, expect, test } from 'vitest'
+import { FLOATS_PER_INSTANCE, RectMode } from '../../src/core/instanceGeometry.ts'
+import { UIRect } from '../../src/core/UIRect.ts'
+import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
+
+const F = FLOATS_PER_INSTANCE
+
+function bufferOf(batch: UIRectBatch) {
+  return (batch.geometry.getAttribute('m0') as InterleavedBufferAttribute).data
+}
+function arrayOf(batch: UIRectBatch) {
+  return bufferOf(batch).array as Float32Array
+}
+/** a0 of instance i: width, height, mode, effect. */
+const a0 = (batch: UIRectBatch, i: number) => [...arrayOf(batch).subarray(i * F + 16, i * F + 20)]
+const red = (batch: UIRectBatch, i: number) => arrayOf(batch)[i * F + 24]
+const matrixAt = (batch: UIRectBatch, i: number) => new Matrix4().fromArray(arrayOf(batch), i * F)
+/** Widths of the drawn instances, in buffer order: a cheap identity per rect. */
+const widths = (batch: UIRectBatch) =>
+  Array.from({ length: batch.geometry.instanceCount }, (_, i) => a0(batch, i)[0])
+
+function sceneWith(batch: UIRectBatch) {
+  const scene = new Scene().add(batch)
+  scene.updateMatrixWorld()
+  return scene
+}
+
+describe('UIRectBatch', () => {
+  test('createRect packs a fill at index 0 and parents the rect to the batch', () => {
+    const batch = new UIRectBatch()
+    const rect = batch.createRect({ size: [40, 20], backgroundColor: '#f00' })
+    sceneWith(batch)
+    expect(rect).toBeInstanceOf(UIRect)
+    expect(rect.parent).toBe(batch)
+    expect(rect.batch).toBe(batch)
+    expect(batch.geometry.instanceCount).toBe(1)
+    expect(a0(batch, 0)).toEqual([40, 20, RectMode.Fill, 0])
+    expect(red(batch, 0)).toBe(1)
+  })
+
+  test('paint order follows insertion order', () => {
+    const batch = new UIRectBatch()
+    for (const w of [1, 2, 3]) batch.createRect({ size: [w, 1] })
+    sceneWith(batch)
+    expect(widths(batch)).toEqual([1, 2, 3])
+    expect(batch.rects.map((r) => r.style.size[0])).toEqual([1, 2, 3])
+  })
+
+  test('zIndex sorts before insertion order, and changing it reorders', () => {
+    const batch = new UIRectBatch()
+    const [, , c] = [1, 2, 3].map((w) => batch.createRect({ size: [w, 1] }))
+    c!.setStyle({ zIndex: -1 })
+    const scene = sceneWith(batch)
+    expect(widths(batch)).toEqual([3, 1, 2])
+    c!.setStyle({ zIndex: 5 })
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1, 2, 3])
+  })
+
+  test('a rect with shadows occupies consecutive instances in paint order', () => {
+    const batch = new UIRectBatch()
+    batch.createRect({ size: [1, 1] })
+    batch.createRect({
+      size: [2, 2],
+      boxShadow: [{ blur: 4 }, { blur: 5 }, { blur: 6, inset: true }],
+    })
+    batch.createRect({ size: [3, 3] })
+    sceneWith(batch)
+    expect(batch.geometry.instanceCount).toBe(6)
+    expect([0, 1, 2, 3, 4, 5].map((i) => a0(batch, i).slice(0, 3))).toEqual([
+      [1, 1, RectMode.Fill],
+      [2, 2, RectMode.DropShadow],
+      [2, 2, RectMode.DropShadow],
+      [2, 2, RectMode.Fill],
+      [2, 2, RectMode.InsetShadow],
+      [3, 3, RectMode.Fill],
+    ])
+  })
+
+  test('a colour change rewrites only that rect: one 36-float update range', () => {
+    const batch = new UIRectBatch()
+    const rects = [1, 2, 3, 4, 5].map((w) => batch.createRect({ size: [w, 1] }))
+    const scene = sceneWith(batch)
+    const buffer = bufferOf(batch)
+    buffer.clearUpdateRanges()
+    const version = buffer.version
+    rects[2]!.setStyle({ backgroundColor: '#000' })
+    scene.updateMatrixWorld()
+    expect(buffer.updateRanges).toEqual([{ start: 2 * F, count: F }])
+    expect(buffer.version).toBeGreaterThan(version)
+    expect(red(batch, 2)).toBe(0)
+    expect(red(batch, 1)).toBe(1)
+  })
+
+  test('the update range covers a rect’s whole run', () => {
+    const batch = new UIRectBatch()
+    batch.createRect({ size: [1, 1] })
+    const b = batch.createRect({ size: [2, 2], boxShadow: [{ blur: 4 }] })
+    batch.createRect({ size: [3, 3] })
+    batch.createRect({ size: [4, 4] })
+    const scene = sceneWith(batch)
+    bufferOf(batch).clearUpdateRanges()
+    b.setStyle({ opacity: 0.5 })
+    scene.updateMatrixWorld()
+    expect(bufferOf(batch).updateRanges).toEqual([{ start: 1 * F, count: 2 * F }])
+  })
+
+  test('a change in run length rebuilds and moves the following rects', () => {
+    const batch = new UIRectBatch()
+    const a = batch.createRect({ size: [1, 1] })
+    batch.createRect({ size: [2, 2] })
+    const scene = sceneWith(batch)
+    a.setStyle({ boxShadow: [{ blur: 3 }] })
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1, 1, 2])
+    expect(bufferOf(batch).updateRanges).toEqual([]) // a rebuild uploads the whole buffer
+    a.setStyle({ boxShadow: [] })
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1, 2])
+  })
+
+  test('removeRect compacts the buffer and detaches the rect', () => {
+    const batch = new UIRectBatch()
+    const [, b] = [1, 2, 3].map((w) => batch.createRect({ size: [w, 1] }))
+    const scene = sceneWith(batch)
+    batch.removeRect(b!)
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1, 3])
+    expect(b!.batch).toBeNull()
+    expect(b!.parent).toBeNull()
+  })
+
+  test('visible = false drops the run, true restores it in place', () => {
+    const batch = new UIRectBatch()
+    const [, b] = [1, 2, 3].map((w) => batch.createRect({ size: [w, 1] }))
+    const scene = sceneWith(batch)
+    b!.visible = false
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1, 3])
+    b!.visible = true
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1, 2, 3])
+  })
+
+  test('grows past its capacity to the next power of two, keeping order', () => {
+    const batch = new UIRectBatch({ capacity: 2 })
+    for (const w of [1, 2, 3, 4, 5]) batch.createRect({ size: [w, 1] })
+    sceneWith(batch)
+    expect(batch.capacity).toBe(8)
+    expect(arrayOf(batch).length).toBe(8 * F)
+    expect(widths(batch)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  test('moving a rect’s parent updates its instance matrix', () => {
+    const batch = new UIRectBatch()
+    const panel = new Group()
+    const scene = sceneWith(batch).add(panel)
+    const rect = batch.createRect()
+    panel.add(rect)
+    panel.position.set(10, 20, 0)
+    // The panel is traversed after the batch, so its rect's change lands in the flush that
+    // runs just before the batch draws (onBeforeRender), which update() stands in for here.
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(matrixAt(batch, 0).equals(new Matrix4().makeTranslation(10, 20, 0))).toBe(true)
+    panel.position.x = 30
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(matrixAt(batch, 0).elements[12]).toBe(30)
+  })
+
+  test('instance matrices are relative to the batch', () => {
+    const batch = new UIRectBatch()
+    const rect = batch.createRect()
+    rect.position.set(5, 0, 0)
+    const scene = sceneWith(batch)
+    batch.position.set(100, 0, 0)
+    batch.scale.setScalar(2)
+    scene.updateMatrixWorld()
+    expect(matrixAt(batch, 0).equals(new Matrix4().makeTranslation(5, 0, 0))).toBe(true)
+
+    // A rect outside the batch's subtree is expressed in the batch's space.
+    const outside = new UIRect({ size: [7, 7] })
+    outside.position.set(300, 0, 0)
+    scene.add(outside)
+    batch.addRect(outside)
+    scene.updateMatrixWorld()
+    batch.update()
+    const m = matrixAt(batch, 1)
+    expect(m.elements[12]).toBeCloseTo(100) // (300 − 100) / 2
+    expect(m.elements[0]).toBeCloseTo(0.5)
+  })
+
+  test('addRect moves a rect from another batch without reparenting it', () => {
+    const a = new UIRectBatch()
+    const b = new UIRectBatch()
+    const rect = a.createRect({ size: [9, 9] })
+    const scene = new Scene().add(a, b)
+    scene.updateMatrixWorld()
+    b.addRect(rect)
+    scene.updateMatrixWorld()
+    expect(rect.batch).toBe(b)
+    expect(rect.parent).toBe(a)
+    expect(a.geometry.instanceCount).toBe(0)
+    expect(b.geometry.instanceCount).toBe(1)
+  })
+
+  test('NaN inputs never reach the buffer', () => {
+    const batch = new UIRectBatch()
+    batch.createRect({
+      size: [Number.NaN, 4],
+      borderWidth: Number.NaN,
+      borderRadius: Number.NaN,
+      opacity: Number.NaN,
+      boxShadow: [{ blur: Number.NaN, spread: 2, offset: [Number.NaN, 1, 0] }],
+    })
+    sceneWith(batch)
+    const used = arrayOf(batch).subarray(0, batch.geometry.instanceCount * F)
+    expect(used.some(Number.isNaN)).toBe(false)
+  })
+
+  test('the batch itself is never a raycast hit', () => {
+    const batch = new UIRectBatch()
+    const hits: Intersection[] = []
+    batch.raycast(new Raycaster(), hits)
+    expect(hits).toEqual([])
+  })
+
+  test('the material is shared between batches', () => {
+    expect(new UIRectBatch().material).toBe(new UIRectBatch().material)
+  })
+})
+
+describe('UIRect', () => {
+  test('setStyle merges and returns this; style is resolved', () => {
+    const rect = new UIRect({ size: [10, 10] })
+    expect(rect.setStyle({ borderWidth: 2 })).toBe(rect)
+    expect(rect.style.size).toEqual([10, 10])
+    expect(rect.style.borderWidth).toBe(2)
+    expect(rect.batch).toBeNull()
+  })
+})
