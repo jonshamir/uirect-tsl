@@ -138,12 +138,13 @@ describe('blurredRoundedBoxCoverage', () => {
 })
 
 /**
- * Unity's four strata are a coarse quadrature: against a true Gaussian they are off by up to
- * 6.35/255 near corners when σ is small relative to the radius (8 strata: 2.1/255, 16: 0.8/255).
+ * Unity's four strata are a coarse quadrature. Against a true Gaussian their error depends on
+ * σ / radius and peaks at about 8.5/255 near σ/r ≈ 0.12 (radius 20, blur 5), as a small bump
+ * along each edge just past the corner (at that ratio six strata give 4.3/255, eight 2.7/255).
  * We keep four for parity with Unity and per-pixel cost; seams, sign errors or a wrong corner
  * choice show up as errors several times larger than this bound.
  */
-const BRUTE_FORCE_TOLERANCE = 7 / 255
+const BRUTE_FORCE_TOLERANCE = 9 / 255
 
 describe('blurredRoundedBoxCoverage against brute-force Gaussian convolution', () => {
   const cases: [string, Vec2, Vec4, number][] = [
@@ -153,6 +154,7 @@ describe('blurredRoundedBoxCoverage against brute-force Gaussian convolution', (
     ['thin box, differing corners (seam case)', [60, 5], [0, 40, 0, 40], 3],
     ['mixed radii, large σ', [30, 20], [5, 20, 30, 0], 12],
     ['square corners', [15, 15], [0, 0, 0, 0], 4],
+    ['σ/r ≈ 0.12, the worst case for four strata', [40, 40], [20, 20, 20, 20], 2.5],
   ]
   test.each(cases)('%s', (_name, halfSize, radii, sigma) => {
     // Radii clamped as the material clamps them.

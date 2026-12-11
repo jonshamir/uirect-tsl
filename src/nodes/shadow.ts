@@ -95,7 +95,7 @@ const roundedBoxShadowFn = Fn(
 
 const blurredRoundedBoxCoverageFn = Fn(
   ([p, halfSize, sigma, radii]: [Vec2Node, Vec2Node, FloatNode, Vec4Node]) => {
-    const d = sdgRoundedBox(p, halfSize, radii).x
+    const d = sdgRoundedBox(p, halfSize, radii).x.toVar('uirect_shadowDist')
     const result = float(0).toVar()
     If(abs(d).greaterThan(sigma.mul(3)), () => {
       // Beyond ±3σ the Gaussian has no support.

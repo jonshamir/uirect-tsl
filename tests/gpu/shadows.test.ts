@@ -297,6 +297,46 @@ describeBackends(
         expect(Math.abs(a - b)).toBeLessThan(2)
       })
 
+      test('seen obliquely from behind, mirrors the parallax instead of flooding the rect', async () => {
+        const px = await renderStyle(getRenderer(), style(-10), identity, perspective(60, -150))
+        const [left, right] = rowHalves(px)
+        expect(left).toBeGreaterThan(right + 4)
+        expect(pixelAt(px, S, S / 2, S / 2)[0]).toBeLessThan(0.01) // the centre stays clear
+      })
+
+      test('at a grazing angle that still rasterises, stays finite and draws', async () => {
+        const px = await renderStyle(
+          getRenderer(),
+          { ...style(-10), size: [100, 100] },
+          identity,
+          perspective(150, 25),
+        )
+        expect(px.some((v) => !Number.isFinite(v))).toBe(false)
+        const red = Array.from({ length: S * S }, (_, i) => px[i * 4]!).reduce((a, b) => a + b, 0)
+        expect(red).toBeGreaterThan(1)
+      })
+
+      test('a non-uniformly scaled rect parallaxes like an unscaled one of the same world size', async () => {
+        const band: UIRectStyle = {
+          backgroundColor: 'transparent',
+          boxShadow: [{ inset: true, color: '#f00', blur: 0, spread: 0, offset: [0, 0, -10] }],
+        }
+        const camera = perspective(60, 150)
+        const [plain] = rowHalves(
+          await renderStyle(getRenderer(), { ...band, size: [60, 60] }, identity, camera),
+        )
+        const [scaled] = rowHalves(
+          await renderStyle(
+            getRenderer(),
+            { ...band, size: [30, 60] },
+            new Matrix4().makeScale(2, 1, 1),
+            camera,
+          ),
+        )
+        expect(plain).toBeGreaterThan(3)
+        expect(Math.abs(scaled - plain)).toBeLessThan(plain * 0.15)
+      })
+
       test('stays finite seen from behind and nearly edge-on', async () => {
         for (const camera of [
           perspective(0, -150),
@@ -311,6 +351,22 @@ describeBackends(
   },
   { width: S, height: S },
 )
+
+test('the shadow coverage function evaluates the rounded-box SDF once', async () => {
+  const renderer = (await createRenderer('webgl', S, S))!
+  const geometry = createInstanceGeometry(1)
+  geometry.instanceCount = 1
+  const mesh = new Mesh(geometry, createUIRectMaterial())
+  const scene = new Scene()
+  scene.add(mesh)
+  const fragmentShader =
+    (await renderer.debug.getShaderAsync(scene, pixelCamera(S, S), mesh)).fragmentShader ?? ''
+  renderer.dispose()
+  const start = fragmentShader.search(/float uirectBlurredRoundedBoxCoverage\s*\(/)
+  expect(start).toBeGreaterThan(-1)
+  const body = fragmentShader.slice(start, fragmentShader.indexOf('\n}', start))
+  expect(body.match(/uirectSdgRoundedBox\s*\(/g)).toHaveLength(1)
+})
 
 test.skipIf(!webgpuAvailable)(
   'a shadow scene drawn through UIRectBatch renders the same on WebGPU and WebGL2 (≤ 1/255)',

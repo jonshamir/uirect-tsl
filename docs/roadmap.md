@@ -79,11 +79,11 @@ Detailed plan: [`plans/2026-12-11-m3.md`](plans/2026-12-11-m3.md).
 - [x] Inset-shadow instances with Z parallax, signs re-derived for three's axes
 - [x] Port `lerpStyle` with index-matched shadows and the `UIRectShadowTests` cases (done in M2; the other `UIRectShadowTests` cases are Unity serialisation migrations)
 
-Exit: the shadow gallery matches Unity, with no banding at corners under small blur and no seams where corner radii differ. **No banding or seams: met** (`tests/unit/reference/shadow.test.ts` against brute-force convolution, including radius 40 under σ 1 and a 10-unit bar with corners 0/40; `tests/gpu/shadows.test.ts` checks every pixel against the twin on both backends). **Unity comparison: pending Jon** (`examples/#/shadows`).
+Exit: the shadow gallery matches Unity, with no banding at corners under small blur and no seams where corner radii differ. **No banding or seams: met** (`tests/unit/reference/shadow.test.ts` against brute-force convolution, including radius 40 under σ 1 and a 10-unit bar with corners 0/40, which clamp to 0/5; `tests/gpu/shadows.test.ts` checks every pixel against the twin on both backends). **Unity comparison: pending Jon** (`examples/#/shadows`).
 
 What M3 changed for later milestones:
 
-- Unity's four strata are a coarse quadrature: up to 6.35/255 from a true Gaussian at corners when σ is small next to the radius (eight strata: 2.1/255). Kept for parity and cost; raise the count if it ever shows.
+- Unity's four strata are a coarse quadrature: up to about 8.5/255 from a true Gaussian, peaking near σ/radius ≈ 0.12 (radius 20, blur 5) as a small bump along each edge just past the corner. At that ratio six strata give 4.3/255 and eight 2.7/255; none meets the spec's 2/255. Kept at four for parity and cost, pending Jon; the brute-force test allows 9/255.
 - Shadow `offset[2]` (depth) uses three's axes: negative is behind the surface. Unity values flip sign.
 - Parallax uses the view direction in view space, so orthographic cameras show none (Unity's position-based view direction parallaxes under an orthographic camera).
 - The fragment branches on mode (`If`/`ElseIf`/`Else`) after the hoisted pixel width; bevel and map (0.2) slot into the fill branch.
