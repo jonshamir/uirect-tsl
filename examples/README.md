@@ -20,5 +20,13 @@ Every demo runs on `WebGPURenderer`. Add `?webgl` to the URL (before the `#`) to
 | `#/card`        | A card from declarative `<UIRect>`s; the button's hover and press are springs applied through its ref (no React renders).                                                                     |
 | `#/sphere-menu` | Port of UIRect's SphereMenu sample: 42 items on an icosphere, drag to spin, hover border, press push, click ripple.                                                                           |
 | `#/masking`     | A rotated panel clips a scrolling list inside its border; each card clips its circle, and a text mesh clips through `useRoundedClip`. Drag or scroll; `?orbit` for perspective.               |
+| `#/bevels`      | Five nested beveled pills after UIRect's `bevels.gif`, rocking. Compare side by side with the GIF; `?orbit` shows the bevel parallax.                                                         |
+| `#/video`       | `clip.webm` on a bordered, beveled card, and on thumbnails clipped by a scrolling strip: bevel, map and mask together.                                                                        |
 
 Every demo except `#/spike` (the M0 spike material) draws through `UIRectBatch`.
+
+`examples/public/clip.webm` is generated (a Mandelbrot zoom, no third-party footage):
+
+```sh
+ffmpeg -f lavfi -i "mandelbrot=size=640x360:rate=30" -t 6 -c:v libvpx-vp9 -b:v 600k -pix_fmt yuv420p -an examples/public/clip.webm
+```

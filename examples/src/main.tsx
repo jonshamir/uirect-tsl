@@ -11,6 +11,8 @@ import { Shadows } from './demos/Shadows.tsx'
 import { Card } from './demos/Card.tsx'
 import { SphereMenu } from './demos/SphereMenu.tsx'
 import { Masking } from './demos/Masking.tsx'
+import { Bevels } from './demos/Bevels.tsx'
+import { Video } from './demos/Video.tsx'
 import { forceWebGL } from './backend.ts'
 
 const demos: Record<string, { title: string; component: ComponentType }> = {
@@ -25,6 +27,8 @@ const demos: Record<string, { title: string; component: ComponentType }> = {
   card: { title: 'Card', component: Card },
   'sphere-menu': { title: 'Sphere menu', component: SphereMenu },
   masking: { title: 'Masking', component: Masking },
+  bevels: { title: 'Bevels', component: Bevels },
+  video: { title: 'Video', component: Video },
 }
 
 function route(): string {

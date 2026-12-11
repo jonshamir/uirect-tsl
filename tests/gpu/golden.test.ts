@@ -1,8 +1,16 @@
-// Golden images: five fixed scenes through UIRectBatch at 256×256. Each must agree across
+// Golden images: seven fixed scenes through UIRectBatch at 256×256. Each must agree across
 // backends (within 1/255 on hardware, wherever WebGPU exists) and with the committed golden for this
 // platform and backend (within 1/255 in 8-bit sRGB). See tests/gpu/helpers/golden.ts.
 import { expect, test } from 'vitest'
-import { Color, PerspectiveCamera, Scene, type Camera } from 'three/webgpu'
+import {
+  Color,
+  DataTexture,
+  NearestFilter,
+  PerspectiveCamera,
+  SRGBColorSpace,
+  Scene,
+  type Camera,
+} from 'three/webgpu'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
 import { UIRectMask } from '../../src/core/UIRectMask.ts'
 import type { BorderAlign, UIRectStyle } from '../../src/core/style.ts'
@@ -174,6 +182,67 @@ const SCENES: Record<string, GoldenScene> = {
         line.position.set(20, 6, 1)
         inner.add(line)
       })
+    },
+  },
+  // Three nested beveled pills on a dark background, straight on (default light).
+  bevels: {
+    clear: '#22281f',
+    camera: pixelCamera(S, S),
+    build(batch) {
+      const pills: [number, number, string][] = [
+        [220, 150, '#36463a'],
+        [170, 96, '#47664f'],
+        [120, 44, '#5c8a70'],
+      ]
+      pills.forEach(([w, h, colour], i) => {
+        batch
+          .createRect({
+            size: [w, h],
+            borderRadius: 9999,
+            backgroundColor: colour,
+            bevelWidth: 8 - i * 2,
+            bevelStrength: 1 + i * 0.5,
+          })
+          .position.set(128, 128, i)
+      })
+    },
+  },
+  // A 4 × 4 gradient texture on a rounded rect with an inside border, and the same texture on
+  // a rect clipped by a rounded mask.
+  textured: {
+    clear: '#f0f0f0',
+    camera: pixelCamera(S, S),
+    build(batch, root) {
+      const bytes = new Uint8Array(4 * 4 * 4)
+      for (let y = 0; y < 4; y++)
+        for (let x = 0; x < 4; x++) bytes.set([x * 80, y * 80, 255 - x * 40, 255], (y * 4 + x) * 4)
+      const map = new DataTexture(bytes, 4, 4)
+      map.colorSpace = SRGBColorSpace
+      map.magFilter = map.minFilter = NearestFilter
+      map.needsUpdate = true
+      batch.map = map
+      batch
+        .createRect({
+          size: [200, 100],
+          borderRadius: 20,
+          map,
+          borderWidth: 6,
+          borderColor: '#1f2233',
+        })
+        .position.set(128, 180, 0)
+      const holder = batch.createRect({
+        size: [120, 80],
+        borderRadius: 40,
+        backgroundColor: '#888',
+      })
+      holder.position.set(128, 64, 0)
+      root.add(holder)
+      const clip = new UIRectMask({ source: holder })
+      holder.add(clip)
+      const clipped = batch.createRect({ size: [140, 90], map })
+      clipped.position.set(20, 10, 1)
+      clipped.rotation.z = (10 * Math.PI) / 180
+      clip.add(clipped)
     },
   },
 }
