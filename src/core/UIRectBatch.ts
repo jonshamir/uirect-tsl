@@ -15,7 +15,13 @@ import {
 import { FLOATS_PER_INSTANCE, createInstanceGeometry } from './instanceGeometry.ts'
 import { createUIRectMaterial } from './material.ts'
 import { runLength, writeRun } from './pack.ts'
-import { ALIGN_VALUE, isShadowVisible, type ResolvedStyle, type UIRectStyle } from './style.ts'
+import {
+  ALIGN_VALUE,
+  hasBevel,
+  isShadowVisible,
+  type ResolvedStyle,
+  type UIRectStyle,
+} from './style.ts'
 import { UIRect } from './UIRect.ts'
 import { UIRectMaskTable } from './maskTable.ts'
 import { anyMasks, maskChain, type UIRectMask } from './UIRectMask.ts'
@@ -114,6 +120,10 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   private readonly _lastWorld = new Matrix4()
   private readonly _inverse = new Matrix4()
   private _maskTable: UIRectMaskTable | null = null
+  /** Whether any drawn rect has a mask slot, as of the last mask walk. */
+  private _anyMasked = false
+  /** Registered rects whose style has a bevel; the bevel variant draws while one is drawn. */
+  private readonly _bevelled = new Set<UIRect>()
 
   constructor({ capacity = 256, order = 'insertion' }: UIRectBatchOptions = {}) {
     const initial = Math.max(1, Math.floor(capacity))
@@ -181,6 +191,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     rect._first = -1
     rect._count = 0
     this._registered.push(rect)
+    if (hasBevel(rect._style)) this._bevelled.add(rect)
     this._topologyDirty = true
     return rect
   }
@@ -200,6 +211,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     if (i >= 0) this._registered.splice(i, 1)
     this._dirty.delete(rect)
     this._moved.delete(rect)
+    this._bevelled.delete(rect)
     rect.batch = null
     rect._treeIndex = Infinity
     rect._first = -1
@@ -212,6 +224,8 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   _styleChanged(rect: UIRect, previous: Readonly<ResolvedStyle>): void {
     const style = rect._style
     if (!sameExtent(previous, style)) this._boundsDirty = true
+    if (hasBevel(style)) this._bevelled.add(rect)
+    else this._bevelled.delete(rect)
     if (!rect._drawn) return
     if (style.zIndex !== previous.zIndex || runLength(style) !== rect._count) {
       this._topologyDirty = true
@@ -268,6 +282,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     if (this._topologyDirty) this._rebuild()
     else if (this._dirty.size > 0 || this._moved.size > 0) this._writeDirty()
     if (this._boundsDirty) this._computeBounds()
+    this._pickMaterial()
   }
 
   /**
@@ -315,7 +330,19 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
       if (rect._drawn && rect._first >= 0) this._dirty.add(rect)
     })
     if (table.size > 0) table.refresh()
-    const material = anyMasked ? createUIRectMaterial({ mask: table }) : createUIRectMaterial()
+    this._anyMasked = anyMasked
+  }
+
+  /** The variant for what is drawn now: bevel while a drawn rect has one, mask while masked. */
+  private _pickMaterial(): void {
+    let bevel = false
+    for (const rect of this._bevelled)
+      if (rect._drawn) {
+        bevel = true
+        break
+      }
+    const mask = this._anyMasked && this._maskTable ? this._maskTable : undefined
+    const material = createUIRectMaterial({ bevel, mask })
     if (this.material !== material) this.material = material
   }
 

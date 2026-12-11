@@ -12,6 +12,7 @@ import { UIRect } from '../../src/core/UIRect.ts'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
 import { UIRectMask } from '../../src/core/UIRectMask.ts'
 import { createUIRectMaterial } from '../../src/core/material.ts'
+import { UIRectMaskTable } from '../../src/core/maskTable.ts'
 
 const F = FLOATS_PER_INSTANCE
 
@@ -499,5 +500,62 @@ describe('masks', () => {
     const table = batch.maskTable!
     expect(table.size).toBe(2)
     expect(slots(batch)).toEqual([table.slotOf(inner)])
+  })
+})
+
+describe('bevel variant', () => {
+  function bevelled() {
+    const batch = new UIRectBatch()
+    const scene = new Scene().add(batch)
+    const plain = batch.createRect({ size: [10, 10] })
+    const rect = batch.createRect({ size: [10, 10], bevelWidth: 4 })
+    scene.add(plain, rect)
+    scene.updateMatrixWorld()
+    batch.update()
+    return { batch, scene, rect }
+  }
+
+  test('a batch draws with the bevel variant while a drawn rect has a bevel', () => {
+    const { batch, rect } = bevelled()
+    expect(batch.material).toBe(createUIRectMaterial({ bevel: true }))
+    rect.setStyle({ bevelStrength: 0 })
+    batch.update()
+    expect(batch.material).toBe(createUIRectMaterial())
+    rect.setStyle({ bevelStrength: 1 })
+    batch.update()
+    expect(batch.material).toBe(createUIRectMaterial({ bevel: true }))
+  })
+
+  test('hiding or removing the bevelled rect returns the batch to the plain material', () => {
+    const { batch, scene, rect } = bevelled()
+    rect.visible = false
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(batch.material).toBe(createUIRectMaterial())
+    rect.visible = true
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(batch.material).toBe(createUIRectMaterial({ bevel: true }))
+    batch.removeRect(rect)
+    batch.update()
+    expect(batch.material).toBe(createUIRectMaterial())
+  })
+
+  test('bevel and mask combine into one variant', () => {
+    const { batch, scene, rect } = bevelled()
+    const mask = new UIRectMask({ size: [100, 100] })
+    scene.add(mask)
+    mask.add(rect)
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(batch.material).toBe(createUIRectMaterial({ bevel: true, mask: batch.maskTable! }))
+  })
+
+  test('every bevel × mask key is its own stable material', () => {
+    const table = new UIRectMaskTable()
+    const keys = [{}, { bevel: true }, { mask: table }, { bevel: true, mask: table }]
+    const materials = keys.map((k) => createUIRectMaterial(k))
+    expect(new Set(materials).size).toBe(4)
+    keys.forEach((k, i) => expect(createUIRectMaterial(k)).toBe(materials[i]))
   })
 })

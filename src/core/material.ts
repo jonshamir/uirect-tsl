@@ -27,6 +27,8 @@ import { sdfPixelWidth } from '../nodes/pixelWidth.ts'
 import { edgeCoverage } from '../nodes/ramp.ts'
 import { sdgRoundedBox } from '../nodes/sdf.ts'
 import { blurredRoundedBoxCoverage } from '../nodes/shadow.ts'
+import { bevel as bevelNode } from '../nodes/bevel.ts'
+import { bevelLight } from './bevelLight.ts'
 import { RectMode } from './instanceGeometry.ts'
 import type { FloatNode, Vec2Node, Vec3Node, Vec4Node } from '../nodes/types.ts'
 import { maskCoverage } from './clip.ts'
@@ -34,14 +36,17 @@ import type { UIRectMaskTable } from './maskTable.ts'
 
 /** Optional shader features. Each combination compiles to its own cached material. */
 export interface UIRectMaterialFeatures {
+  /** Shade fills with their bevel (`a4.y`, `a4.z`), lit by {@link bevelLight}. */
   bevel?: boolean
   map?: boolean
   /** Clip each instance by the mask chain at its `a4.w` slot in this table (one material per table). */
   mask?: UIRectMaskTable
 }
 
-const cache = new Map<string, MeshBasicNodeMaterial>()
-const masked = new WeakMap<UIRectMaskTable, MeshBasicNodeMaterial>()
+/** Stands for "no mask table" and "no texture" in the cache's weak maps. */
+const NONE = {}
+/** mask table → texture → bevel → material: each combination is built once. */
+const cache = new WeakMap<object, WeakMap<object, Map<boolean, MeshBasicNodeMaterial>>>()
 
 /**
  * The material every batch draws with: reads the per-instance slots `m0..m3` and `a0..a4`
@@ -52,21 +57,13 @@ const masked = new WeakMap<UIRectMaskTable, MeshBasicNodeMaterial>()
  */
 export function createUIRectMaterial(features: UIRectMaterialFeatures = {}): MeshBasicNodeMaterial {
   const { bevel = false, map = false, mask } = features
-  if (bevel || map) throw new Error('uirect-tsl: bevel and map arrive in 0.2')
-  if (mask) {
-    let material = masked.get(mask)
-    if (!material) {
-      material = buildMaterial(mask)
-      masked.set(mask, material)
-    }
-    return material
-  }
-  const key = `b${+bevel}m${+map}`
-  let material = cache.get(key)
-  if (!material) {
-    material = buildMaterial()
-    cache.set(key, material)
-  }
+  if (map) throw new Error('uirect-tsl: map arrives in 0.2')
+  let byMap = cache.get(mask ?? NONE)
+  if (!byMap) cache.set(mask ?? NONE, (byMap = new WeakMap()))
+  let byBevel = byMap.get(NONE)
+  if (!byBevel) byMap.set(NONE, (byBevel = new Map()))
+  let material = byBevel.get(bevel)
+  if (!material) byBevel.set(bevel, (material = buildMaterial({ table: mask, bevel })))
   return material
 }
 
@@ -78,7 +75,12 @@ const flat = <T extends Vec4Node>(name: string): T =>
     InterpolationSamplingType.FLAT,
   ) as unknown as T
 
-function buildMaterial(table?: UIRectMaskTable): MeshBasicNodeMaterial {
+interface BuildOptions {
+  table?: UIRectMaskTable | undefined
+  bevel: boolean
+}
+
+function buildMaterial({ table, bevel }: BuildOptions): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -153,7 +155,21 @@ function buildMaterial(table?: UIRectMaskTable): MeshBasicNodeMaterial {
       const stroke = vec4(linearToSrgb(a3.xyz as Vec3Node), a3.w.mul(band.y)) as Vec4Node
       const composite = over(fill, stroke)
       const alpha = composite.w.mul(edgeCoverage(dist, band.x as FloatNode, pwv))
-      out.assign(vec4(srgbToLinear(composite.xyz as Vec3Node), alpha))
+      // The bevel shades the composite while it is still sRGB, as Unity does.
+      const rgb = bevel
+        ? bevelNode(
+            composite.xyz as Vec3Node,
+            vP,
+            half,
+            radii,
+            band.x as FloatNode,
+            a4.y as FloatNode,
+            a4.z as FloatNode,
+            normalize(vView) as Vec3Node,
+            bevelLight as unknown as Vec3Node,
+          )
+        : (composite.xyz as Vec3Node)
+      out.assign(vec4(srgbToLinear(rgb), alpha))
     })
       .ElseIf(a0.z.equal(RectMode.DropShadow), () => {
         // The rect moved by the offset (in the matrix) and grown by CSS spread. As in UIRect,
