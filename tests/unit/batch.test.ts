@@ -150,6 +150,24 @@ describe('UIRectBatch', () => {
     expect(widths(batch)).toEqual([1, 2, 3])
   })
 
+  test('a hidden ancestor hides its rects, as in three', () => {
+    const batch = new UIRectBatch()
+    const panel = new Group()
+    const scene = sceneWith(batch).add(panel)
+    batch.createRect({ size: [1, 1] })
+    const inPanel = batch.createRect({ size: [2, 2] })
+    panel.add(inPanel)
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(widths(batch)).toEqual([1, 2])
+    panel.visible = false
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1])
+    panel.visible = true
+    scene.updateMatrixWorld()
+    expect(widths(batch)).toEqual([1, 2])
+  })
+
   test('grows past its capacity to the next power of two, keeping order', () => {
     const batch = new UIRectBatch({ capacity: 2 })
     for (const w of [1, 2, 3, 4, 5]) batch.createRect({ size: [w, 1] })

@@ -10,6 +10,7 @@ import {
   type InterleavedBuffer,
   type InterleavedBufferAttribute,
   type MeshBasicNodeMaterial,
+  type Object3D,
 } from 'three/webgpu'
 import { FLOATS_PER_INSTANCE, createInstanceGeometry } from './instanceGeometry.ts'
 import { createUIRectMaterial } from './material.ts'
@@ -26,6 +27,12 @@ const F = FLOATS_PER_INSTANCE
 const _rel = new Matrix4()
 const _shadow = new Matrix4()
 const _corner = new Vector3()
+
+/** A rect draws when it and every ancestor are visible, as three does for meshes. */
+function shown(rect: UIRect): boolean {
+  for (let o: Object3D | null = rect; o !== null; o = o.parent) if (!o.visible) return false
+  return true
+}
 
 /** Above this share of dirty rects, one whole-buffer upload beats many ranges. */
 const FULL_UPLOAD_SHARE = 0.25
@@ -166,7 +173,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
       this._boundsDirty = true
     }
     for (const rect of this._registered) {
-      if (rect.visible !== rect._drawn) {
+      if (shown(rect) !== rect._drawn) {
         this._topologyDirty = true
         break
       }
@@ -186,8 +193,8 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
 
   private _rebuild(): void {
     for (const rect of this._registered) {
-      rect._drawn = rect.visible
-      if (!rect.visible) {
+      rect._drawn = shown(rect)
+      if (!rect._drawn) {
         rect._first = -1
         rect._count = 0
       }
