@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { UIRect } from '../../src/core/UIRect.ts'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
 import type { UIRectStyle } from '../../src/core/style.ts'
+import { UIRectMask } from '../../src/core/UIRectMask.ts'
 
 /** A batch at the origin holding one rect, scene matrices up to date. */
 function setup(style: UIRectStyle) {
@@ -146,6 +147,70 @@ describe('UIRect.raycast', () => {
     const { rect, scene } = setup({ size: [10, 10] })
     const hits = castAt(scene, 0, 0)
     expect(hits.map((h) => h.object)).toEqual([rect])
+  })
+})
+
+describe('UIRect.raycast under masks', () => {
+  function masked(rotation = 0) {
+    const batch = new UIRectBatch()
+    const scene = new Scene().add(batch)
+    const mask = new UIRectMask({ size: [64, 64] })
+    mask.rotation.z = rotation
+    scene.add(mask)
+    const rect = batch.createRect({ size: [100, 100] })
+    mask.add(rect)
+    scene.updateMatrixWorld()
+    return { scene, mask, rect }
+  }
+
+  test('hits inside the mask and misses where the mask clips the rect', () => {
+    const { rect } = masked()
+    expect(castAt(rect, 20, 0)).toHaveLength(1)
+    expect(castAt(rect, 40, 0)).toHaveLength(0)
+  })
+
+  test('a point on the mask edge hits', () => {
+    const { rect } = masked()
+    expect(castAt(rect, 32, 0)).toHaveLength(1)
+  })
+
+  test('follows a rotated mask', () => {
+    const { mask, rect } = masked(Math.PI / 6)
+    const outside = mask.localToWorld(new Vector3(40, 0, 0))
+    const inside = mask.localToWorld(new Vector3(28, 0, 0))
+    expect(castAt(rect, outside.x, outside.y)).toHaveLength(0)
+    expect(castAt(rect, inside.x, inside.y)).toHaveLength(1)
+  })
+
+  test('nested masks intersect', () => {
+    const batch = new UIRectBatch()
+    const scene = new Scene().add(batch)
+    const a = new UIRectMask({ size: [64, 64] })
+    const b = new UIRectMask({ size: [64, 64] })
+    a.position.x = -10
+    b.position.x = 20
+    scene.add(a)
+    a.add(b)
+    const rect = batch.createRect({ size: [100, 100] })
+    b.add(rect)
+    scene.updateMatrixWorld()
+    expect(castAt(rect, 0, 0)).toHaveLength(1)
+    expect(castAt(rect, -36, 0)).toHaveLength(0) // inside A, outside B
+    expect(castAt(rect, 36, 0)).toHaveLength(0) // inside B, outside A
+  })
+
+  test("a source rect's inside border insets the hit area of its clipped children", () => {
+    const batch = new UIRectBatch()
+    const scene = new Scene().add(batch)
+    const card = batch.createRect({ size: [80, 80], borderWidth: 6 })
+    scene.add(card)
+    const mask = new UIRectMask({ source: card })
+    card.add(mask)
+    const rect = batch.createRect({ size: [100, 100] })
+    mask.add(rect)
+    scene.updateMatrixWorld()
+    expect(castAt(rect, 30, 0)).toHaveLength(1)
+    expect(castAt(rect, 37, 0)).toHaveLength(0)
   })
 })
 

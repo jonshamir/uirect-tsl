@@ -1,4 +1,5 @@
-import { Matrix4, Object3D, Vector4 } from 'three/webgpu'
+import { Matrix4, Object3D, Vector4, type Vector3 } from 'three/webgpu'
+import { sdgRoundedBox } from '../reference/sdf.ts'
 import { ALIGN_VALUE } from './style.ts'
 import type { UIRect } from './UIRect.ts'
 
@@ -107,4 +108,26 @@ export function maskChain(from: Object3D | null, depth = 4): UIRectMask[] {
   for (let o = from; o && chain.length < depth; o = o.parent)
     if ((o as Partial<UIRectMask>).isUIRectMask) chain.push(o as UIRectMask)
   return chain
+}
+
+const _clip: MaskClip = {
+  row0: new Vector4(),
+  row1: new Vector4(),
+  halfSize: [0, 0],
+  radii: [0, 0, 0, 0],
+}
+const _point = new Vector4()
+
+/**
+ * Whether the world point lies inside every mask of `chain` (on an edge counts as inside).
+ * Masks with no shape clip nothing. The CPU side of the shader's clip, for hit tests.
+ */
+export function insideMasks(point: Vector3, chain: readonly UIRectMask[]): boolean {
+  _point.set(point.x, point.y, point.z, 1)
+  for (const mask of chain) {
+    if (!mask.computeClip(_clip)) continue
+    const local = [_clip.row0.dot(_point), _clip.row1.dot(_point)] as const
+    if (sdgRoundedBox(local, _clip.halfSize, _clip.radii)[0] > 0) return false
+  }
+  return true
 }

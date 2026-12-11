@@ -17,6 +17,7 @@ import {
   type UIRectStyle,
 } from './style.ts'
 import type { UIRectBatch } from './UIRectBatch.ts'
+import { insideMasks, maskChain } from './UIRectMask.ts'
 
 const _inverse = new Matrix4()
 const _ray = new Ray()
@@ -115,6 +116,8 @@ export class UIRect extends Object3D {
     const [d] = sdgRoundedBox([_local.x, _local.y], [w / 2, h / 2], r)
     if (d > ALIGN_VALUE[s.borderAlign] * s.borderWidth) return
     const point = _local.clone().applyMatrix4(this.matrixWorld)
+    // Clipped-off parts are not hit, as they are not drawn.
+    if (!insideMasks(point, maskChain(this.parent))) return
     const distance = raycaster.ray.origin.distanceTo(point)
     if (distance < raycaster.near || distance > raycaster.far) return
     intersects.push({
