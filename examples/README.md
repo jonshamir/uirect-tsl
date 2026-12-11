@@ -1,0 +1,18 @@
+# uirect-tsl examples
+
+```sh
+pnpm install
+pnpm --filter examples dev
+```
+
+Every demo runs on `WebGPURenderer`. Add `?webgl` to the URL (before the `#`) to force its WebGL2 backend, for example `http://localhost:5173/?webgl#/grid`.
+
+| Route           | What to look for                                                                                           |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `#/spike`       | M0 spike: 1,000 instanced rects in one draw call.                                                          |
+| `#/colour-card` | Blend space: does the 50 % white patch match the 128 or the 188 swatch? Has a VR button for the XR check.  |
+| `#/grid`        | Radius × border width × alignment on light and dark panels. Compare with the UIRect sample scene in Unity. |
+| `#/hairline`    | Borders of 0.25–2 units as the camera dollies out to 50×. Thin borders should fade smoothly, not break up. |
+| `#/orbit`       | A horizontal panel from an orbiting camera down to 85° incidence. Add `?polar=80` to freeze the angle.     |
+
+The demos import `tests/gpu/helpers/rects.ts` to build rects until M2's `UIRectBatch` exists.

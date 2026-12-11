@@ -43,10 +43,12 @@ See [renderer-notes.md](renderer-notes.md) for evidence.
 
 ### M1: Fill and border nodes — plan: [2026-12-11-m0-m1](plans/2026-12-11-m0-m1.md)
 
-- [ ] `smoothRamp`, `edgeCoverage`, `sdgRoundedBox`, `border`, `over` with CPU twins
-- [ ] Node-versus-reference GPU harness
-- [ ] `createUIRectMaterial`, fill mode
-- [ ] Demos: style grid, hairline at distance, grazing-angle orbit
+- [x] `smoothRamp`, `edgeCoverage`, `sdgRoundedBox`, `border`, `over` with CPU twins
+- [x] Node-versus-reference GPU harness
+- [x] `createUIRectMaterial`, fill mode
+- [x] Demos: style grid, hairline at distance, grazing-angle orbit
+- [ ] Style grid compared by eye with a Unity capture (Jon)
+- [ ] No shimmer on the 0.5-unit border while orbiting (Jon, eye check)
 
 ### M2: Batch and instance store (detailed plan after M0)
 

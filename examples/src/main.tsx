@@ -2,11 +2,17 @@ import { StrictMode, useEffect, useState, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Spike } from './demos/Spike.tsx'
 import { ColourCard } from './demos/ColourCard.tsx'
+import { GrazingOrbit } from './demos/GrazingOrbit.tsx'
+import { HairlineDistance } from './demos/HairlineDistance.tsx'
+import { StyleGrid } from './demos/StyleGrid.tsx'
 import { forceWebGL } from './backend.ts'
 
 const demos: Record<string, { title: string; component: ComponentType }> = {
   spike: { title: 'M0 spike: 1,000 instanced rects', component: Spike },
   'colour-card': { title: 'Colour card', component: ColourCard },
+  grid: { title: 'Style grid', component: StyleGrid },
+  hairline: { title: 'Hairline at distance', component: HairlineDistance },
+  orbit: { title: 'Grazing orbit', component: GrazingOrbit },
 }
 
 function route(): string {
