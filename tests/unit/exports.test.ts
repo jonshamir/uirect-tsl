@@ -17,6 +17,7 @@ test('uirect-tsl exports the core API', () => {
     'RectMode',
     'UIRectMask',
     'UIRectMaskTable',
+    'applyRoundedClip',
   ]) {
     expect(core, name).toHaveProperty(name)
   }
