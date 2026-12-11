@@ -1,11 +1,17 @@
 // Golden images: four fixed scenes through UIRectBatch at 256×256. Each must agree across
-// backends (within 1/255, wherever WebGPU exists) and with the committed golden for this
+// backends (within 1/255 on hardware, wherever WebGPU exists) and with the committed golden for this
 // platform and backend (within 1/255 in 8-bit sRGB). See tests/gpu/helpers/golden.ts.
 import { expect, test } from 'vitest'
 import { Color, PerspectiveCamera, Scene, type Camera } from 'three/webgpu'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
 import type { BorderAlign, UIRectStyle } from '../../src/core/style.ts'
-import { createRenderer, maxAbsDiff, renderToFloat, webgpuAvailable } from './backends.ts'
+import {
+  createRenderer,
+  maxAbsDiff,
+  renderToFloat,
+  webgpuAvailable,
+  webgpuSoftware,
+} from './backends.ts'
 import { pixelCamera } from './helpers/grid.ts'
 import { expectGolden, toSrgb8, writeActual } from './helpers/golden.ts'
 
@@ -15,6 +21,8 @@ interface GoldenScene {
   clear: string
   camera: Camera
   build(batch: UIRectBatch): void
+  /** Cross-backend tolerance on a software adapter (SwiftShader in CI), if not 1/255. */
+  softwareTolerance?: number
 }
 
 const ALIGNS: BorderAlign[] = ['inside', 'middle', 'outside']
@@ -78,6 +86,9 @@ const SCENES: Record<string, GoldenScene> = {
   // A grid of bordered rects seen at 80° from the normal, under perspective.
   grazing: {
     clear: '#16191d',
+    // SwiftShader's two backends differ by up to 0.028 (5/255 in sRGB) in the far rows, where
+    // rects are a few pixels tall; hardware (Metal) agrees within 1/255.
+    softwareTolerance: 8 / 255,
     camera: (() => {
       const camera = new PerspectiveCamera(50, 1, 1, 2000)
       const angle = (80 * Math.PI) / 180
@@ -141,9 +152,10 @@ for (const [name, scene] of Object.entries(SCENES)) {
     if (images.length === 2) {
       const cross = maxAbsDiff(images[0]!, images[1]!)
       // On a mismatch keep both renders (<scene>.actual.png) for the CI artifact.
-      if (cross > 1 / 255)
+      const tolerance = webgpuSoftware ? (scene.softwareTolerance ?? 1 / 255) : 1 / 255
+      if (cross > tolerance)
         for (const [backend, image] of renders) await writeActual(backend, name, image)
-      expect.soft(cross, 'WebGPU vs WebGL2').toBeLessThanOrEqual(1 / 255)
+      expect.soft(cross, 'WebGPU vs WebGL2').toBeLessThanOrEqual(tolerance)
     }
     for (const [backend, image] of renders) await expectGolden(backend, name, image)
   })
