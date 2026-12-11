@@ -54,7 +54,7 @@ Rendering to the canvas costs one extra draw call: `WebGPURenderer` renders the 
 
 `chrome-headless-shell` (Playwright's default headless Chromium) cannot present a WebGPU canvas: texture creation fails with "Invalid Texture". Render targets work. The GPU tests run Playwright's full Chromium (`channel: 'chromium'`, new headless mode), which can present one.
 
-On GitHub's Linux runners, Chromium exposes a software WebGPU adapter. Every render-target test passes on it, but reading back a WebGPU _canvas_ returns zeros. The canvas tests in `colour.test.ts` check whether canvas readback works and skip themselves when it doesn't, so CI covers the canvas measurements on WebGL2 only; local runs on macOS cover both backends.
+On GitHub's Linux runners, Chromium exposes a software WebGPU adapter (SwiftShader). Every render-target test passes on it. Presenting a WebGPU _canvas_, however, reads back zeros or drops the GPU instance, and the next WebGL2 context then fails to create. The canvas tests in `colour.test.ts` detect the software adapter (`isFallbackAdapter`, or SwiftShader in the adapter info) and skip on it. CI covers the canvas measurements on WebGL2 only; local runs on macOS cover both backends.
 
 ### Tone mapping
 

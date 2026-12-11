@@ -1,11 +1,8 @@
 import { afterAll, beforeAll, describe } from 'vitest'
 import {
-  Color,
   FloatType,
   NoColorSpace,
-  OrthographicCamera,
   RenderTarget,
-  Scene,
   WebGPURenderer,
   type Camera,
   type Object3D,
@@ -13,9 +10,36 @@ import {
 
 export type Backend = 'webgpu' | 'webgl'
 
-const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
+interface AdapterInfoLike {
+  vendor?: string
+  architecture?: string
+  description?: string
+  isFallbackAdapter?: boolean
+}
+const gpu = (
+  navigator as Navigator & {
+    gpu?: {
+      requestAdapter(): Promise<{ info?: AdapterInfoLike; isFallbackAdapter?: boolean } | null>
+    }
+  }
+).gpu
+const adapter = gpu ? await gpu.requestAdapter() : null
 /** Whether this browser exposes a WebGPU adapter. Resolved once, at module load. */
-export const webgpuAvailable: boolean = !!(gpu && (await gpu.requestAdapter()))
+export const webgpuAvailable: boolean = !!adapter
+/**
+ * Whether the WebGPU adapter is a software one (SwiftShader on Linux CI). Rendering to a
+ * WebGPU canvas there drops the GPU instance, so canvas tests must not try it.
+ */
+export const webgpuSoftware: boolean = (() => {
+  const info = (adapter?.info ?? {}) as AdapterInfoLike
+  const text = `${info.vendor ?? ''} ${info.architecture ?? ''} ${info.description ?? ''}`
+  return !!(
+    info.isFallbackAdapter ||
+    (adapter as { isFallbackAdapter?: boolean } | null)?.isFallbackAdapter ||
+    /swiftshader/i.test(text)
+  )
+})()
+if (adapter) console.info('[uirect-tsl] WebGPU adapter', JSON.stringify(adapter.info ?? {}))
 
 export async function createRenderer(
   backend: Backend,
@@ -143,18 +167,15 @@ export function readCanvas(renderer: WebGPURenderer): Uint8ClampedArray {
 }
 
 /**
- * Whether this renderer's canvas can be read back with `readCanvas`. On Linux CI, Chromium's
- * software WebGPU renders correctly into targets but its canvas reads back as zeros.
+ * Whether this renderer's canvas can be read back with `readCanvas`. Software WebGPU (Linux CI)
+ * renders correctly into targets, but presenting its canvas drops the GPU instance, so it is
+ * never tried there.
  */
 export function canvasReadable(renderer: WebGPURenderer): boolean {
-  const clear = new Color()
-  renderer.getClearColor(clear)
-  const alpha = renderer.getClearAlpha()
-  renderer.setClearColor(new Color(1, 1, 1), 1)
-  renderer.render(new Scene(), new OrthographicCamera())
-  const readable = readCanvas(renderer)[0]! > 0
-  renderer.setClearColor(clear, alpha)
-  if (!readable) console.info('[uirect-tsl] canvas readback unavailable on this backend; skipping')
+  const isWebGPU = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend
+  const readable = !(isWebGPU && webgpuSoftware)
+  if (!readable)
+    console.info('[uirect-tsl] canvas readback unavailable on software WebGPU; skipping')
   return readable
 }
 
