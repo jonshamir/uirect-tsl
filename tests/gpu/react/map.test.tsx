@@ -4,6 +4,7 @@ import {
   CanvasTexture,
   DataTexture,
   NearestFilter,
+  REVISION,
   SRGBColorSpace,
   type Texture,
 } from 'three/webgpu'
@@ -85,24 +86,27 @@ describeBackends('React map and bevel', (backend) => {
     expect(batch.current!.map).toBe(blue)
   })
 
-  test('unmounting a <UIRect> leaves no render objects on the shared material', async () => {
-    const material = createUIRectMaterial()
-    const count = () =>
-      (
-        (material as unknown as { _listeners?: Record<string, unknown[]> })._listeners?.dispose ??
-        []
-      ).length
-    m = await mount(backend, null)
-    await m.pixels()
-    const before = count()
-    for (let i = 0; i < 3; i++) {
-      await m.render(<UIRect size={[20, 20]} />)
+  test.skipIf(Number.parseInt(REVISION, 10) < 186)(
+    'unmounting a <UIRect> leaves no render objects on the shared material (three 0.186+)',
+    async () => {
+      const material = createUIRectMaterial()
+      const count = () =>
+        (
+          (material as unknown as { _listeners?: Record<string, unknown[]> })._listeners?.dispose ??
+          []
+        ).length
+      m = await mount(backend, null)
       await m.pixels()
-      await m.render(null)
-      await m.pixels()
-    }
-    expect(count()).toBe(before)
-  })
+      const before = count()
+      for (let i = 0; i < 3; i++) {
+        await m.render(<UIRect size={[20, 20]} />)
+        await m.pixels()
+        await m.render(null)
+        await m.pixels()
+      }
+      expect(count()).toBe(before)
+    },
+  )
 
   test('rects whose map is their <UIRectBatch> map share it, and so do their nested twins', async () => {
     const red = solid(255, 0, 0)

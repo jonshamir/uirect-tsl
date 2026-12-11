@@ -15,6 +15,10 @@
 - React: `<UIRect map>` draws through a private batch for its texture, shared untextured by its nested rects; `<UIRectBatch map>`; the bevel props.
 - Demos: `#/bevels` and `#/video`.
 
+### Fixed
+
+- `batch.dispose()` and unmounting a `<UIRectBatch>` or `<UIRect>` now release the batch's render objects, which three's renderer otherwise kept reachable from the shared material along with the batch (three 0.186 or later; three 0.185 has no hook for it). Disposing a texture disposes the materials built for it.
+
 ### Changed
 
 - `createUIRectMaterial({ map })` takes the texture rather than `true`; `bevel` no longer throws. Each bevel × texture × mask combination is its own cached material, and a batch picks the one its drawn rects need.
