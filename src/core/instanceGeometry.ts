@@ -1,6 +1,5 @@
 import {
   BufferAttribute,
-  DynamicDrawUsage,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
   InterleavedBufferAttribute,
@@ -64,7 +63,8 @@ export function createInstanceGeometry(capacity: number): InstancedBufferGeometr
     FLOATS_PER_INSTANCE,
     1,
   )
-  buffer.setUsage(DynamicDrawUsage)
+  // StaticDrawUsage on purpose: three r187 re-uploads a DynamicDrawUsage buffer on every
+  // render whether or not it changed. Writes bump the version and add update ranges instead.
   ;[...MATRIX_SLOTS, ...STYLE_SLOTS].forEach((name, s) =>
     geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, 4, s * 4)),
   )
@@ -72,6 +72,10 @@ export function createInstanceGeometry(capacity: number): InstancedBufferGeometr
   return geometry
 }
 
+/**
+ * Writes one instance and schedules an upload of just its 36 floats. For bulk writes, write
+ * the array directly and set `needsUpdate` without ranges to upload it whole.
+ */
 export function writeInstance(
   geometry: InstancedBufferGeometry,
   index: number,
@@ -82,5 +86,6 @@ export function writeInstance(
   const base = index * FLOATS_PER_INSTANCE
   array.set(rec.matrix.elements, base) // columns m0..m3
   STYLE_SLOTS.forEach((name, s) => array.set(rec[name], base + 16 + s * 4))
+  buffer.addUpdateRange(base, FLOATS_PER_INSTANCE)
   buffer.needsUpdate = true
 }
