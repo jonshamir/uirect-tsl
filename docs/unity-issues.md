@@ -125,3 +125,23 @@ Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line num
 **uirect-tsl:** the clip takes its pixel width from the SDF's analytic gradient and the screen-space derivatives of the local position (`sdfPixelWidth`), the same as the fill.
 
 **Fix:** as issue 2: `length(float2(dot(grad, ddx(local)), dot(grad, ddy(local))))`.
+
+## 12. Bevel parallax depth scales with the rect's size, differently in x and y
+
+**Where:** `UIRect.shader`, `parallaxMapping(IN.uv, viewDir, 0.0005 * bevelWidth)`: the offset is applied in UV space.
+
+**What a user sees:** one UV unit is the rect's full width in x and its full height in y, so the same `bevelWidth` parallaxes 4× as far on a 400-unit rect as on a 100-unit one, and on a 400 × 50 pill eight times as far horizontally as vertically. Wide pills' bevels slide off their edges at angles where small buttons barely move.
+
+**uirect-tsl:** offsets the local position by `view.xy / view.z × 0.2 × bevelWidth`, so the band behaves as if 0.2 × `bevelWidth` deep on every rect and in both axes. (At UIRect's typical 200-unit size the two agree.)
+
+**Fix:** parallax the local position (`localPos.xy + viewDir.xy / viewDir.z * depth`) and derive the UV from it, or divide the UV offset by the rect size.
+
+## 13. The bevel's unlit edge brightens more than its lit edge (to check)
+
+**Where:** `UIRect.shader:259–266`: `shading = dot(normal, L) - dot(neutral, L)`, `× 0.6` when negative, then `abs(shading) * 0.1 + 0.5`.
+
+**What a user sees:** straight on, with the default light from above, both edges of a bevel brighten, and the bottom (unlit) one slightly more: tilting the normal away from the light lowers `dot(n, L)` further than tilting it toward the light raises it, and the 0.6 factor does not make up for it at full slope (top ≈ 0.535, bottom ≈ 0.542 on mid grey). `bevels.gif` reads as lit from above mostly through the specular term and the drop shadows.
+
+**uirect-tsl:** matches Unity exactly (the CPU reference is checked against a literal transliteration), pending a decision.
+
+**Fix, if a lit/unlit contrast is wanted:** keep the sign, for example `shading = shading < 0 ? shading * 0.6 : shading; color.rgb += shading * 0.2 * bevelStrength`, so the unlit side darkens.

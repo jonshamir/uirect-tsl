@@ -1,6 +1,6 @@
 {
   "name": "uirect-tsl",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Rounded rects with borders and shadows for three.js, as TSL nodes, an instanced batch renderer and React Three Fiber bindings",
   "keywords": [
     "three",

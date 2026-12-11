@@ -107,8 +107,8 @@ What M3 changed for later milestones:
 
 ### M6: Bevels, texture fill and 0.2.0 — plan: [2026-12-11-m6](plans/2026-12-11-m6.md)
 
-- [ ] `bevel` node with light direction as a uniform
-- [ ] `map` variant and a video-texture demo
+- [x] `bevel` node with light direction as a uniform
+- [x] `map` variant and a video-texture demo
 - [ ] Publish 0.2.0
 
 ### M7: Hardening, XR and upstream

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0
+
+### Bevels
+
+- `bevelWidth` and `bevelStrength` styles: a lit, rounded-over band inside the edge with a specular highlight, ported from UIRect and checked against a transliteration of its shader.
+- One directional light for every bevel, read in each rect's frame: `bevelLight` (a TSL uniform) and `setBevelLight(x, y, z)`. Changing it recompiles nothing.
+- The bevel parallaxes as if 0.2 × `bevelWidth` deep, the same on every rect size and in both axes (UIRect scales it with the rect; see [docs/unity-issues.md](docs/unity-issues.md) #12).
+- `uirect-tsl/nodes`: `bevel` and `bevelParallax`.
+
+### Textures
+
+- `map` style and `UIRectBatch({ map })` / `batch.map`: a texture fill tinted by `backgroundColor`, with borders, shadows, bevels and masks. One texture per batch; a rect with another texture draws untextured, with a warning.
+- React: `<UIRect map>` draws through a private batch for its texture, shared untextured by its nested rects; `<UIRectBatch map>`; the bevel props.
+- Demos: `#/bevels` and `#/video`.
+
+### Changed
+
+- `createUIRectMaterial({ map })` takes the texture rather than `true`; `bevel` no longer throws. Each bevel × texture × mask combination is its own cached material, and a batch picks the one its drawn rects need.
+
 ## 0.1.0
 
 First release.

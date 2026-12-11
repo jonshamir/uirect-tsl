@@ -151,18 +151,57 @@ function Label({ material }) {
 }
 ```
 
+## Bevels
+
+`bevelWidth` shades a band of that width inside the rect's edge as if it were rounded over, lit by one directional light, with a small specular highlight. `bevelStrength` scales the effect (default 1). Either at 0 turns it off.
+
+```ts
+batch.createRect({ size: [220, 60], borderRadius: 9999, bevelWidth: 8 })
+```
+
+The light is shared by every bevel and read in each rect's own frame (+y up, +z toward the viewer), so a rotated panel's bevels turn with it. The default points up and out, `(0, 1, 1)` normalised. Change it at any time; nothing recompiles:
+
+```ts
+import { setBevelLight } from 'uirect-tsl'
+
+setBevelLight(0, -1, 1) // from below
+```
+
+Under a perspective camera the bevel parallaxes, as if the band were 0.2 × `bevelWidth` deep. A batch compiles its bevel variant the first time one of its drawn rects has a bevel.
+
+## Textures
+
+`map` fills a rect with a texture, multiplied by `backgroundColor` (white by default, so the image shows as is). Borders, shadows, bevels and masks work as on any fill. The image's top is at the rect's top; outside the rect (under an `outside` border) the fill is the colour alone.
+
+```ts
+import { SRGBColorSpace, TextureLoader } from 'three/webgpu'
+
+const photo = new TextureLoader().load('photo.jpg')
+photo.colorSpace = SRGBColorSpace // images and video are sRGB
+const batch = new UIRectBatch({ map: photo })
+batch.createRect({ size: [320, 180], borderRadius: 16, map: photo })
+```
+
+- **One texture per batch.** A rect draws its `map` only if it is the batch's `map` (`batch.map` can change). Rects with another texture draw untextured, with a warning; give each texture its own batch.
+- **Colour space.** Set `colorSpace = SRGBColorSpace` on images, canvases and video, as for any three.js colour texture. Without it the texels are taken as linear and look washed out.
+- **Video and canvas** textures update as usual (`VideoTexture`, or `needsUpdate = true`).
+- **React:** a `<UIRect map={texture}>` gets a private batch for its texture, which its nested `<UIRect>`s share (drawn over the image, untextured). Changing the texture keeps the batch; adding or removing `map` inside a `<UIRectBatch>` moves the rect between batches and remounts its children. `<UIRectBatch map>` sets the batch's texture for rects created on it imperatively.
+- **Draw order between batches** follows three.js: transparent objects sort by distance, so rects in different batches at the same depth can swap order. Give the textured rect's batch a `renderOrder`, or keep a few units of z between layers.
+
 ## Style
 
-| Prop                         | Type                                                                               | Default      |
-| ---------------------------- | ---------------------------------------------------------------------------------- | ------------ |
-| `size`                       | `[width, height]`                                                                  | `[100, 100]` |
-| `backgroundColor`            | colour                                                                             | white        |
-| `opacity`                    | 0 to 1; multiplies fill, border and shadows                                        | 1            |
-| `borderRadius`               | number or `[topLeft, topRight, bottomRight, bottomLeft]`; clamped to half the size | 0            |
-| `borderWidth`, `borderColor` | number, colour                                                                     | 0, black     |
-| `borderAlign`                | `'inside'`, `'middle'` or `'outside'`                                              | `'inside'`   |
-| `boxShadow`                  | list of `{ inset?, color, blur, spread, offset: [x, y, z] }`; index 0 is topmost   | `[]`         |
-| `zIndex`                     | paint order inside the batch                                                       | 0            |
+| Prop                          | Type                                                                               | Default      |
+| ----------------------------- | ---------------------------------------------------------------------------------- | ------------ |
+| `size`                        | `[width, height]`                                                                  | `[100, 100]` |
+| `backgroundColor`             | colour                                                                             | white        |
+| `opacity`                     | 0 to 1; multiplies fill, border and shadows                                        | 1            |
+| `borderRadius`                | number or `[topLeft, topRight, bottomRight, bottomLeft]`; clamped to half the size | 0            |
+| `borderWidth`, `borderColor`  | number, colour                                                                     | 0, black     |
+| `borderAlign`                 | `'inside'`, `'middle'` or `'outside'`                                              | `'inside'`   |
+| `boxShadow`                   | list of `{ inset?, color, blur, spread, offset: [x, y, z] }`; index 0 is topmost   | `[]`         |
+| `zIndex`                      | paint order inside the batch                                                       | 0            |
+| `bevelWidth`, `bevelStrength` | width of the bevelled band; how strongly it shades                                 | 0, 1         |
+| `map`                         | texture, tinted by `backgroundColor`; drawn by the batch with the same `map`       | `null`       |
 
 - **Colours** are CSS strings (`#rgb[a]`, `#rrggbb[aa]`, `rgb()`, `rgba()`, named colours, `transparent`), hex numbers, three `Color`s, or sRGB tuples `[r, g, b, a?]` in 0 to 1.
 - **Lengths** are in the rect's local units. Under a `scale={0.001}` group, author in pixels.
@@ -177,6 +216,8 @@ Run `pnpm --filter examples dev`, then open:
 - `#/shadows`: the shadow gallery; `?orbit` shows parallax.
 - `#/sphere-menu`: a port of UIRect's SphereMenu sample.
 - `#/grid`: the style grid.
+- `#/bevels`: nested beveled pills; `?orbit` shows the parallax.
+- `#/video`: a video texture with a border, a bevel and a mask.
 - `#/bench`: 10,000 rects.
 
 Add `?webgl` to use the WebGL2 backend. See [examples/README.md](examples/README.md).
