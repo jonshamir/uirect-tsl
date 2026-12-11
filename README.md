@@ -143,6 +143,8 @@ pnpm test        # unit tests (node) and GPU tests (headless Chromium, WebGPU + 
 pnpm verify      # typecheck, format, tests, build, publint
 ```
 
+GPU tests compare four scenes with golden images per platform and backend in `tests/gpu/__goldens__`. A missing golden is written locally, and fails in CI, which uploads what it rendered as an artifact. `UPDATE_GOLDENS=1 pnpm test:gpu` rewrites them; review the PNGs before committing.
+
 Problems found in the Unity original while porting are listed in [docs/unity-issues.md](docs/unity-issues.md).
 
 ## License
