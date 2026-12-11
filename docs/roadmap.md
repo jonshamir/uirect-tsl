@@ -18,15 +18,28 @@ In three r187, `NodeMaterial.setupPosition` applies the `InstancedMesh` instance
 
 Detailed plans for M2 onward are written after M0's `docs/renderer-notes.md` answers the renderer questions.
 
+### What M0 changed for later milestones
+
+See [renderer-notes.md](renderer-notes.md) for evidence.
+
+- **Pixel width (M1 onward):** compute `pw = (|dFdx(p)·g| + |dFdy(p)·g|) · 1.1` from the SDF gradient `g`, not `fwidth(d) · 1.1`. The two agree where the SDF is smooth, but `fwidth(d)` doubles on the medial axis and made the backends disagree.
+- **Derivatives (all milestones):** hoisting is mandatory. three disables WGSL's derivative-uniformity check except in Firefox, where a derivative inside a branch fails validation.
+- **Style slots (M1, M2):** pass them as flat varyings (`setInterpolation(InterpolationSamplingType.FLAT)`), which works on both backends. Per-slot attributes stay the default; one interleaved buffer also works if upload size ever matters.
+- **Mask table (M5):** a per-batch `uniformArray` works, and mutating its `Vector4`s uploads on the next render.
+- **Tone mapping (M4 docs):** `toneMapped = false` is ignored, so the README tells users to render UI with `NoToneMapping`. M7 may add a two-pass helper.
+- **Blend space (M3, M4):** the framebuffer blends in linear space, so edge and shadow tails read lighter than in Unity and CSS. M3's shadow-gallery comparison accounts for this before treating a difference as a bug.
+- **Test infrastructure:** GPU tests run in full headless Chromium on both backends locally and in CI (software WebGPU on Linux). Draw counts are taken into a render target, because the canvas adds an output-pass draw.
+
 ### M0: Spike and scaffold — plan: [2026-12-11-m0-m1](plans/2026-12-11-m0-m1.md)
 
-- [ ] Scaffold: pnpm, TypeScript, three-entry build, vitest (node + browser), `examples/` app on R3F v10 beta
-- [ ] 1,000 instanced SDF rects on WebGPU and WebGL2
-- [ ] Interleaved instanced buffer probe
-- [ ] `fwidth` inside `If` probe
-- [ ] Per-object `uniformArray` and flat varyings probe
-- [ ] Tone mapping and framebuffer blend space, on canvas and in XR
-- [ ] Pin the minimum three.js version; CI against the latest release
+- [x] Scaffold: pnpm, TypeScript, three-entry build, vitest (node + browser), `examples/` app on R3F v10 beta
+- [x] 1,000 instanced SDF rects on WebGPU and WebGL2
+- [x] Interleaved instanced buffer probe
+- [x] `fwidth` inside `If` probe
+- [x] Per-object `uniformArray` and flat varyings probe
+- [x] Tone mapping and framebuffer blend space on canvas
+- [ ] Blend space in XR (Quest check by Jon, `#/colour-card`)
+- [x] Pin the minimum three.js version; CI against the latest release
 
 ### M1: Fill and border nodes — plan: [2026-12-11-m0-m1](plans/2026-12-11-m0-m1.md)
 

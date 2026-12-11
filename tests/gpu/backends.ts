@@ -39,7 +39,12 @@ export const webgpuSoftware: boolean = (() => {
     /swiftshader/i.test(text)
   )
 })()
-if (adapter) console.info('[uirect-tsl] WebGPU adapter', JSON.stringify(adapter.info ?? {}))
+if (adapter) {
+  const info = (adapter.info ?? {}) as AdapterInfoLike
+  console.info(
+    `[uirect-tsl] WebGPU adapter: ${info.vendor}/${info.architecture}${webgpuSoftware ? ' (software)' : ''}`,
+  )
+}
 
 export async function createRenderer(
   backend: Backend,
