@@ -8,3 +8,4 @@ export {
   type UIRectBatchProps,
   type UIRectProps,
 } from './components.tsx'
+export { UIRectMask, useRoundedClip, useUIRectMask, type UIRectMaskProps } from './mask.tsx'

@@ -17,6 +17,9 @@ import { diffStyle, pickStyle } from './diffStyle.ts'
 
 const BatchContext = createContext<CoreUIRectBatch | null>(null)
 
+/** @internal The nearest enclosing `<UIRect>`'s core rect: a `<UIRectMask>`'s default source. */
+export const RectContext = createContext<CoreUIRect | null>(null)
+
 /** The batch that `<UIRect>`s below this point register with, or `null` outside any batch. */
 export function useUIRectBatch(): CoreUIRectBatch | null {
   return useContext(BatchContext)
@@ -100,7 +103,7 @@ export function UIRect({ ref, children, ...props }: UIRectProps) {
 
   const node = (
     <primitive object={rect} ref={ref} {...rest}>
-      {children}
+      <RectContext.Provider value={rect}>{children}</RectContext.Provider>
     </primitive>
   )
   if (!own) return node

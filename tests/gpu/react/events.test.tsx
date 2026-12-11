@@ -3,24 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { UIRect as CoreUIRect } from '../../../src/core/UIRect.ts'
 import { UIRect, UIRectBatch } from '../../../src/react/index.ts'
 import { describeBackends } from '../backends.ts'
-import { SIZE, mount, settle, type Mounted } from './mount.tsx'
-
-/** Dispatches a pointer event at world (x, y) (1 unit = 1 px, origin at the canvas centre). */
-function fire(m: Mounted, type: string, x: number, y: number) {
-  const canvas = m.renderer.domElement
-  const init = {
-    bubbles: true,
-    cancelable: true,
-    clientX: SIZE / 2 + x,
-    clientY: SIZE / 2 - y,
-    pointerId: 1,
-    pointerType: 'mouse',
-    isPrimary: true,
-    button: 0,
-    buttons: type === 'pointerdown' ? 1 : 0,
-  }
-  canvas.dispatchEvent(type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init))
-}
+import { fire, mount, settle, type Mounted } from './mount.tsx'
 
 async function moveTo(m: Mounted, x: number, y: number) {
   fire(m, 'pointermove', x, y)

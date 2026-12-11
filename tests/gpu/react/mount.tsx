@@ -89,3 +89,20 @@ export function rgbAt(px: Float32Array, x: number, y: number): number[] {
   const o = (y * SIZE + x) * 4
   return [px[o]!, px[o + 1]!, px[o + 2]!].map((v) => Math.round(v * 1000) / 1000)
 }
+
+/** Dispatches a pointer event at world (x, y) (1 unit = 1 px, origin at the canvas centre). */
+export function fire(m: Mounted, type: string, x: number, y: number) {
+  const canvas = m.renderer.domElement
+  const init = {
+    bubbles: true,
+    cancelable: true,
+    clientX: SIZE / 2 + x,
+    clientY: SIZE / 2 - y,
+    pointerId: 1,
+    pointerType: 'mouse',
+    isPrimary: true,
+    button: 0,
+    buttons: type === 'pointerdown' ? 1 : 0,
+  }
+  canvas.dispatchEvent(type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init))
+}
