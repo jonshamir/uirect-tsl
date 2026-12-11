@@ -9,13 +9,15 @@ import {
   type Ref,
 } from 'react'
 import type { ThreeElement } from '@react-three/fiber'
-import type { Object3D } from 'three/webgpu'
+import type { Object3D, Texture } from 'three/webgpu'
 import { UIRect as CoreUIRect } from '../core/UIRect.ts'
 import { UIRectBatch as CoreUIRectBatch, type UIRectBatchOptions } from '../core/UIRectBatch.ts'
 import type { UIRectStyle } from '../core/style.ts'
 import { diffStyle, pickStyle } from './diffStyle.ts'
 
 const BatchContext = createContext<CoreUIRectBatch | null>(null)
+/** The enclosing batch's texture, as rendered (the batch's own `map` updates in an effect). */
+const MapContext = createContext<Texture | null>(null)
 
 /** @internal The nearest enclosing `<UIRect>`'s core rect: a `<UIRectMask>`'s default source. */
 export const RectContext = createContext<CoreUIRect | null>(null)
@@ -56,12 +58,14 @@ export function UIRectBatch({
   // <Suspense>) reuses the batch, and rects created on it imperatively must still be there.
   // three re-creates the buffer from its CPU copy on the next draw. Each <UIRect> unregisters
   // itself.
-  useLayoutEffect(() => () => batch.geometry.dispose(), [batch])
+  useLayoutEffect(() => () => batch._release(), [batch])
   return (
     <BatchContext.Provider value={batch}>
-      <primitive object={batch} ref={ref} {...rest}>
-        {children}
-      </primitive>
+      <MapContext.Provider value={map}>
+        <primitive object={batch} ref={ref} {...rest}>
+          {children}
+        </primitive>
+      </MapContext.Provider>
     </BatchContext.Provider>
   )
 }
@@ -81,8 +85,9 @@ export type UIRectProps = UIRectStyle &
  * Inside a `<UIRectBatch>` it draws with that batch. Outside one it creates a private batch,
  * which its nested `<UIRect>`s share: one draw call for the rect, its shadows and children.
  *
- * A rect with a `map` (one texture per batch) always draws with a private batch for that
- * texture, shared untextured by its nested rects. Changing the texture keeps that batch;
+ * A rect with a `map` (one texture per batch) draws with the enclosing batch if that batch has
+ * the same texture (`<UIRectBatch map>`, or a textured parent's private batch), and otherwise
+ * with a private batch for its texture, which its nested rects share. Changing the texture keeps that batch;
  * adding or removing `map` inside a `<UIRectBatch>` moves the rect between batches, which
  * remounts its children.
  */
@@ -91,7 +96,8 @@ export function UIRect({ ref, children, ...props }: UIRectProps) {
   const context = useContext(BatchContext)
   const [rect] = useState(() => new CoreUIRect())
   const map = style.map ?? null
-  const needsOwn = !context || map !== null
+  const contextMap = useContext(MapContext)
+  const needsOwn = !context || (map !== null && map !== contextMap)
   const own = useMemo(
     () => (needsOwn ? new CoreUIRectBatch({ capacity: 16, order: 'tree' }) : null),
     [needsOwn],
@@ -113,7 +119,7 @@ export function UIRect({ ref, children, ...props }: UIRectProps) {
     return () => batch.removeRect(rect)
   }, [batch, rect])
 
-  useLayoutEffect(() => (own ? () => own.geometry.dispose() : undefined), [own])
+  useLayoutEffect(() => (own ? () => own._release() : undefined), [own])
 
   const node = (
     <primitive object={rect} ref={ref} {...rest}>
@@ -123,7 +129,9 @@ export function UIRect({ ref, children, ...props }: UIRectProps) {
   if (!own) return node
   return (
     <BatchContext.Provider value={own}>
-      <primitive object={own}>{node}</primitive>
+      <MapContext.Provider value={map}>
+        <primitive object={own}>{node}</primitive>
+      </MapContext.Provider>
     </BatchContext.Provider>
   )
 }

@@ -576,9 +576,22 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
     return changed
   }
 
-  /** Releases the instance buffer. The shared material is kept. */
+  /** Unregisters every rect and releases the instance buffer. The shared material is kept. */
   dispose(): void {
     for (const rect of [...this._registered]) this._unregister(rect)
+    this._release()
+  }
+
+  /**
+   * @internal Frees what the renderer holds for this batch (its instance buffer and render
+   * objects, which otherwise stay reachable from the shared material) but keeps its rects. It
+   * draws again on its next render, rebuilt from the CPU copy.
+   */
+  _release(): void {
     this.geometry.dispose()
+    // three's render objects drop their listeners on the shared material only on this event.
+    ;(this as unknown as { dispatchEvent(e: { type: string }): void }).dispatchEvent({
+      type: 'dispose',
+    })
   }
 }

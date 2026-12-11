@@ -185,7 +185,7 @@ batch.createRect({ size: [320, 180], borderRadius: 16, map: photo })
 - **One texture per batch.** A rect draws its `map` only if it is the batch's `map` (`batch.map` can change). Rects with another texture draw untextured, with a warning; give each texture its own batch.
 - **Colour space.** Set `colorSpace = SRGBColorSpace` on images, canvases and video, as for any three.js colour texture. Without it the texels are taken as linear and look washed out.
 - **Video and canvas** textures update as usual (`VideoTexture`, or `needsUpdate = true`).
-- **React:** a `<UIRect map={texture}>` gets a private batch for its texture, which its nested `<UIRect>`s share (drawn over the image, untextured). Changing the texture keeps the batch; adding or removing `map` inside a `<UIRectBatch>` moves the rect between batches and remounts its children. `<UIRectBatch map>` sets the batch's texture for rects created on it imperatively.
+- **React:** a `<UIRect map={texture}>` draws with the enclosing batch when that batch has the same texture: put many rects that share a texture (thumbnails, an atlas) in one `<UIRectBatch map={texture}>` to draw them in one call. Otherwise it gets a private batch for its texture, which its nested `<UIRect>`s share (drawn over the image; untextured unless their `map` is the same). Changing the texture keeps the batch; adding or removing `map` moves the rect between batches and remounts its children.
 - **Draw order between batches** follows three.js: transparent objects sort by distance, so rects in different batches at the same depth can swap order. Give the textured rect's batch a `renderOrder`, or keep a few units of z between layers.
 
 ## Style

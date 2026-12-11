@@ -10,6 +10,7 @@ import {
 import type { UIRect as CoreUIRect } from '../../../src/core/UIRect.ts'
 import type { UIRectBatch as CoreUIRectBatch } from '../../../src/core/UIRectBatch.ts'
 import { UIRect, UIRectBatch } from '../../../src/react/index.ts'
+import { createUIRectMaterial } from '../../../src/core/material.ts'
 import { describeBackends } from '../backends.ts'
 import { mount, rgbAt, type Mounted } from './mount.tsx'
 
@@ -82,6 +83,61 @@ describeBackends('React map and bevel', (backend) => {
     m.state.scene.updateMatrixWorld()
     await m.render(scene(blue))
     expect(batch.current!.map).toBe(blue)
+  })
+
+  test('unmounting a <UIRect> leaves no render objects on the shared material', async () => {
+    const material = createUIRectMaterial()
+    const count = () =>
+      (
+        (material as unknown as { _listeners?: Record<string, unknown[]> })._listeners?.dispose ??
+        []
+      ).length
+    m = await mount(backend, null)
+    await m.pixels()
+    const before = count()
+    for (let i = 0; i < 3; i++) {
+      await m.render(<UIRect size={[20, 20]} />)
+      await m.pixels()
+      await m.render(null)
+      await m.pixels()
+    }
+    expect(count()).toBe(before)
+  })
+
+  test('rects whose map is their <UIRectBatch> map share it, and so do their nested twins', async () => {
+    const red = solid(255, 0, 0)
+    const batch = createRef<CoreUIRectBatch>()
+    const a = createRef<CoreUIRect>()
+    const b = createRef<CoreUIRect>()
+    const c = createRef<CoreUIRect>()
+    m = await mount(
+      backend,
+      <UIRectBatch ref={batch} map={red}>
+        <UIRect ref={a} size={[30, 30]} map={red} position={[-30, 0, 0]} />
+        <UIRect ref={b} size={[30, 30]} map={red} position={[30, 0, 0]}>
+          <UIRect ref={c} size={[10, 10]} map={red} />
+        </UIRect>
+      </UIRectBatch>,
+    )
+    expect(a.current!.batch).toBe(batch.current)
+    expect(b.current!.batch).toBe(batch.current)
+    expect(c.current!.batch).toBe(batch.current)
+    const px = await m.pixels()
+    expect(rgbAt(px, 64 - 30, 64)).toEqual(RED)
+    expect(rgbAt(px, 64 + 30, 64)).toEqual(RED)
+  })
+
+  test('a private textured batch is shared by nested rects with the same map', async () => {
+    const red = solid(255, 0, 0)
+    const outer = createRef<CoreUIRect>()
+    const inner = createRef<CoreUIRect>()
+    m = await mount(
+      backend,
+      <UIRect ref={outer} size={[60, 60]} map={red}>
+        <UIRect ref={inner} size={[20, 20]} map={red} />
+      </UIRect>,
+    )
+    expect(inner.current!.batch).toBe(outer.current!.batch)
   })
 
   test('bevel props shade the edge', async () => {

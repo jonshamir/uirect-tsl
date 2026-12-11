@@ -52,8 +52,19 @@ export interface UIRectMaterialFeatures {
 
 /** Stands for "no mask table" and "no texture" in the cache's weak maps. */
 const NONE = {}
-/** mask table → texture → bevel → material: each combination is built once. */
+/**
+ * texture → mask table → bevel → material: each combination is built once. Disposing a texture
+ * disposes and forgets its materials (they hold the texture through the renderer's caches).
+ */
 const cache = new WeakMap<object, WeakMap<object, Map<boolean, MeshBasicNodeMaterial>>>()
+const ofTexture = new WeakMap<Texture, MeshBasicNodeMaterial[]>()
+
+function forgetTexture(this: Texture): void {
+  this.removeEventListener('dispose', forgetTexture)
+  cache.delete(this)
+  for (const material of ofTexture.get(this) ?? []) material.dispose()
+  ofTexture.delete(this)
+}
 
 /**
  * The material every batch draws with: reads the per-instance slots `m0..m3` and `a0..a4`
@@ -64,12 +75,22 @@ const cache = new WeakMap<object, WeakMap<object, Map<boolean, MeshBasicNodeMate
  */
 export function createUIRectMaterial(features: UIRectMaterialFeatures = {}): MeshBasicNodeMaterial {
   const { bevel = false, map, mask } = features
-  let byMap = cache.get(mask ?? NONE)
-  if (!byMap) cache.set(mask ?? NONE, (byMap = new WeakMap()))
-  let byBevel = byMap.get(map ?? NONE)
-  if (!byBevel) byMap.set(map ?? NONE, (byBevel = new Map()))
+  let byMask = cache.get(map ?? NONE)
+  if (!byMask) {
+    cache.set(map ?? NONE, (byMask = new WeakMap()))
+    map?.addEventListener('dispose', forgetTexture)
+  }
+  let byBevel = byMask.get(mask ?? NONE)
+  if (!byBevel) byMask.set(mask ?? NONE, (byBevel = new Map()))
   let material = byBevel.get(bevel)
-  if (!material) byBevel.set(bevel, (material = buildMaterial({ table: mask, bevel, map })))
+  if (!material) {
+    byBevel.set(bevel, (material = buildMaterial({ table: mask, bevel, map })))
+    if (map) {
+      const list = ofTexture.get(map) ?? []
+      list.push(material)
+      ofTexture.set(map, list)
+    }
+  }
   return material
 }
 

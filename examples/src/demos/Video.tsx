@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { SRGBColorSpace, VideoTexture, type Group } from 'three/webgpu'
-import { UIRect, UIRectMask } from 'uirect-tsl/react'
+import { UIRect, UIRectBatch, UIRectMask } from 'uirect-tsl/react'
 import { rendererProps } from '../backend.ts'
 import { FitZoom } from '../fit.tsx'
 import { Orbit, orbit } from '../orbit.tsx'
@@ -43,18 +43,21 @@ function Thumbnails({ map }: { map: VideoTexture }) {
     if (row.current) row.current.position.x = -((elapsed * 40) % STEP)
   })
   return (
-    <group ref={row}>
-      {[-2, -1, 0, 1, 2, 3].map((i) => (
-        <UIRect
-          key={i}
-          size={THUMB}
-          borderRadius={12}
-          map={map}
-          bevelWidth={4}
-          position={[i * STEP, 0, 1]}
-        />
-      ))}
-    </group>
+    // One batch for every thumbnail: they share the video texture, so they draw in one call.
+    <UIRectBatch map={map}>
+      <group ref={row}>
+        {[-2, -1, 0, 1, 2, 3].map((i) => (
+          <UIRect
+            key={i}
+            size={THUMB}
+            borderRadius={12}
+            map={map}
+            bevelWidth={4}
+            position={[i * STEP, 0, 1]}
+          />
+        ))}
+      </group>
+    </UIRectBatch>
   )
 }
 
