@@ -95,7 +95,7 @@ What M3 changed for later milestones:
 - [ ] Pointer events and refs through the proxy
 - [ ] R3F v9 with an async `gl` factory
 - [ ] README and live examples: card, spring hover button, shadow gallery, SphereMenu port
-- [ ] Golden-image CI for both backends; publish 0.1.0
+- [x] Golden-image CI for both backends; publish 0.1.0 (npm, tag v0.1.0)
 
 ### M5: Rounded masking — plan: [2026-12-11-m5](plans/2026-12-11-m5.md)
 
