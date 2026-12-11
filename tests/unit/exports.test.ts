@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import * as core from '../../src/core/index.ts'
 
-test('uirect-tsl exports the M2 API', () => {
+test('uirect-tsl exports the core API', () => {
   for (const name of [
     'UIRectBatch',
     'UIRect',
@@ -15,6 +15,8 @@ test('uirect-tsl exports the M2 API', () => {
     'createInstanceGeometry',
     'writeInstance',
     'RectMode',
+    'UIRectMask',
+    'UIRectMaskTable',
   ]) {
     expect(core, name).toHaveProperty(name)
   }
