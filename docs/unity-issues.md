@@ -105,3 +105,23 @@ Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line num
 **uirect-tsl:** uses the exact piecewise sRGB transfer functions.
 
 **Fix:** the piecewise curve (Unity's `GammaToLinearSpaceExact` / `LinearToGammaSpaceExact`).
+
+## 10. Nested masks: only the nearest one clips
+
+**Where:** `Masking/UIRectMask.cs` (the limitation is noted in its doc comment; children under a nested mask are skipped by the outer one).
+
+**What a user sees:** a scrolling list inside a card inside a rounded panel: content that the inner mask lets through can still spill past the outer panel's rounded corners.
+
+**uirect-tsl:** each mask records its parent mask, and the shader takes the minimum coverage over up to four levels.
+
+**Fix:** give `_ClipToLocal`/`_ClipRectHalfSize`/`_ClipRectRadii` an array form (or a small table) and walk the chain in `roundedClipCoverage`, as the parent-index table here does.
+
+## 11. `fwidth` in `roundedClipCoverage`
+
+**Where:** `Masking/RoundedClip.cginc`, `max(fwidth(dist), 1e-5)`.
+
+**What a user sees:** issue 2 again, on the clip edge: `fwidth` of the SDF doubles along the diagonal of a rounded corner's medial axis and jumps across it, so the clip's antialiasing widens or steps where the distance field folds (near the corners of a mask much longer than it is wide).
+
+**uirect-tsl:** the clip takes its pixel width from the SDF's analytic gradient and the screen-space derivatives of the local position (`sdfPixelWidth`), the same as the fill.
+
+**Fix:** as issue 2: `length(float2(dot(grad, ddx(local)), dot(grad, ddy(local))))`.

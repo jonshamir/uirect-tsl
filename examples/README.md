@@ -19,5 +19,6 @@ Every demo runs on `WebGPURenderer`. Add `?webgl` to the URL (before the `#`) to
 | `#/shadows`     | Shadow gallery: drop blur × spread, mixed radii, thin bar, small blur under a large radius, inset spread, offset and depth. Orthographic for Unity comparison; `?orbit` shows inset parallax. |
 | `#/card`        | A card from declarative `<UIRect>`s; the button's hover and press are springs applied through its ref (no React renders).                                                                     |
 | `#/sphere-menu` | Port of UIRect's SphereMenu sample: 42 items on an icosphere, drag to spin, hover border, press push, click ripple.                                                                           |
+| `#/masking`     | A rotated panel clips a scrolling list inside its border; each card clips its circle, and a text mesh clips through `useRoundedClip`. Drag or scroll; `?orbit` for perspective.               |
 
 Every demo except `#/spike` (the M0 spike material) draws through `UIRectBatch`.

@@ -99,10 +99,11 @@ What M3 changed for later milestones:
 
 ### M5: Rounded masking — plan: [2026-12-11-m5](plans/2026-12-11-m5.md)
 
-- [ ] Mask table uniform and `UIRectMask`
-- [ ] `roundedClipCoverage` and the masked material variant
-- [ ] `applyRoundedClip(material, mask)` for third-party NodeMaterials
-- [ ] Nested masks through the parent index, up to four deep
+- [x] Mask table uniform and `UIRectMask`
+- [x] `roundedClipCoverage` and the masked material variant
+- [x] `applyRoundedClip(material, mask)` for third-party NodeMaterials
+- [x] Nested masks through the parent index, up to four deep
+- [x] Hit tests respect masks; React `<UIRectMask>` and `useRoundedClip`; `#/masking` demo; `rotated-mask` golden
 
 ### M6: Bevels, texture fill and 0.2.0
 

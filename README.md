@@ -105,6 +105,52 @@ import { WebGPURenderer } from 'three/webgpu'
 >
 ```
 
+## Masking
+
+A `UIRectMask` clips the rects below it in the scene graph to a rounded rect, antialiased, at any rotation or scale. It is an `Object3D`; whatever sits below it is clipped.
+
+```ts
+import { UIRectMask } from 'uirect-tsl'
+
+const panel = batch.createRect({ size: [300, 400], borderRadius: 24, borderWidth: 4 })
+const mask = new UIRectMask({ source: panel }) // the panel's shape, inside its border
+panel.add(mask)
+mask.add(batch.createRect({ size: [280, 80] })) // clipped to the panel
+
+const window = new UIRectMask({ size: [200, 120], borderRadius: 12 }) // a shape of its own
+```
+
+- **Shape.** With `source`, the mask follows that rect's frame, size and radii as they change, inset by its border (an `inside` border by its full width, `middle` by half, `outside` not at all), so the border frames the content. Without one, it takes `size` and `borderRadius` in its own frame.
+- **Nesting.** Masks inside masks intersect, up to four deep. Each batch holds up to 16 masks; past that, a warning, and the extra masks clip nothing.
+- **Cost.** A batch draws in one call whether or not its rects are masked; the masked variant compiles once per batch.
+- **Hit tests** skip clipped-off parts of a rect, as they are not drawn.
+- **Off the mask's plane,** content (pushed along z, say) is clipped by projecting it straight onto the mask's plane, not along the view ray.
+
+**Other meshes** (text from another library, images) clip the same way through `applyRoundedClip`, which works on any `NodeMaterial`. It multiplies the material's opacity by the clip and follows the mask every frame; it returns a function that undoes it. Raycasts against those meshes are not clipped.
+
+```ts
+import { applyRoundedClip } from 'uirect-tsl'
+
+const undo = applyRoundedClip(textMesh.material, mask)
+```
+
+In React, `<UIRectMask>` inside a `<UIRect>` takes that rect as its source; elsewhere give it `size`. `useRoundedClip(material)` clips a material to the nearest enclosing `<UIRectMask>` while the component is mounted:
+
+```tsx
+import { UIRect, UIRectMask, useRoundedClip } from 'uirect-tsl/react'
+
+;<UIRect size={[300, 400]} borderRadius={24}>
+  <UIRectMask>
+    <ScrollingList />
+  </UIRectMask>
+</UIRect>
+
+function Label({ material }) {
+  useRoundedClip(material)
+  return <mesh material={material}>...</mesh>
+}
+```
+
 ## Style
 
 | Prop                         | Type                                                                               | Default      |

@@ -10,6 +10,7 @@ import { Hover } from './demos/Hover.tsx'
 import { Shadows } from './demos/Shadows.tsx'
 import { Card } from './demos/Card.tsx'
 import { SphereMenu } from './demos/SphereMenu.tsx'
+import { Masking } from './demos/Masking.tsx'
 import { forceWebGL } from './backend.ts'
 
 const demos: Record<string, { title: string; component: ComponentType }> = {
@@ -23,6 +24,7 @@ const demos: Record<string, { title: string; component: ComponentType }> = {
   shadows: { title: 'Shadows', component: Shadows },
   card: { title: 'Card', component: Card },
   'sphere-menu': { title: 'Sphere menu', component: SphereMenu },
+  masking: { title: 'Masking', component: Masking },
 }
 
 function route(): string {

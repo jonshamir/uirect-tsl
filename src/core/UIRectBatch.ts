@@ -262,10 +262,17 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   private _syncMasks(): void {
     const union = new Set<UIRectMask>()
     const nearest: (UIRectMask | null)[] = []
+    // Siblings share a chain: walk each distinct parent's ancestors once per update.
+    const byParent = new Map<Object3D | null, UIRectMask | null>()
     for (const rect of this._registered) {
-      const chain = maskChain(rect.parent)
-      for (const mask of chain) union.add(mask)
-      nearest.push(chain[0] ?? null)
+      let mask = byParent.get(rect.parent)
+      if (mask === undefined) {
+        const chain = maskChain(rect.parent)
+        for (const m of chain) union.add(m)
+        mask = chain[0] ?? null
+        byParent.set(rect.parent, mask)
+      }
+      nearest.push(mask)
     }
     if (union.size === 0 && !this._maskTable) return
     const table = (this._maskTable ??= new UIRectMaskTable())

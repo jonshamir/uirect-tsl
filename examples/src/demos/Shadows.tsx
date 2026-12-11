@@ -2,14 +2,11 @@
 // radius) and inset shadows (spread, offset, depth). Orthographic by default, for comparison
 // with the equivalent UIRect scene in Unity; `?orbit` switches to an orbiting perspective
 // camera, where the inset shadows with a depth offset show their parallax.
-import { useEffect, useMemo } from 'react'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { Canvas, useFrame } from '@react-three/fiber'
 import type { ShadowStyle, UIRectStyle } from 'uirect-tsl'
 import { UIRect, UIRectBatch } from 'uirect-tsl/react'
 import { rendererProps } from '../backend.ts'
-
-const orbit = new URLSearchParams(location.search).has('orbit')
+import { Orbit, orbit } from '../orbit.tsx'
 
 const CELL = { w: 150, h: 130 }
 const SHADOW = 'rgba(0, 0, 0, 0.45)'
@@ -138,28 +135,6 @@ function FitZoom() {
       camera.zoom = zoom
       camera.updateProjectionMatrix()
     }
-  })
-  return null
-}
-
-function Orbit() {
-  const camera = useThree((s) => s.camera)
-  const renderer = useThree((s) => s.renderer)
-  const controls = useMemo(() => new OrbitControls(camera, renderer.domElement), [camera, renderer])
-  useEffect(() => {
-    controls.autoRotate = true
-    controls.autoRotateSpeed = 2
-    controls.maxPolarAngle = Math.PI / 2 + 0.6
-    controls.minPolarAngle = Math.PI / 2 - 0.6
-    controls.minAzimuthAngle = -0.6
-    controls.maxAzimuthAngle = 0.6
-    return () => controls.dispose()
-  }, [controls])
-  useFrame(() => {
-    // Bounce between the azimuth limits.
-    const a = controls.getAzimuthalAngle()
-    if (Math.abs(a) >= 0.59) controls.autoRotateSpeed = a > 0 ? 2 : -2
-    controls.update()
   })
   return null
 }

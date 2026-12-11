@@ -1,9 +1,10 @@
-// Golden images: four fixed scenes through UIRectBatch at 256×256. Each must agree across
+// Golden images: five fixed scenes through UIRectBatch at 256×256. Each must agree across
 // backends (within 1/255 on hardware, wherever WebGPU exists) and with the committed golden for this
 // platform and backend (within 1/255 in 8-bit sRGB). See tests/gpu/helpers/golden.ts.
 import { expect, test } from 'vitest'
 import { Color, PerspectiveCamera, Scene, type Camera } from 'three/webgpu'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
+import { UIRectMask } from '../../src/core/UIRectMask.ts'
 import type { BorderAlign, UIRectStyle } from '../../src/core/style.ts'
 import {
   createRenderer,
@@ -20,7 +21,8 @@ const S = 256
 interface GoldenScene {
   clear: string
   camera: Camera
-  build(batch: UIRectBatch): void
+  /** Adds rects to `batch`; anything else (masks) goes in `root`, which already holds the batch. */
+  build(batch: UIRectBatch, root: Scene): void
   /** Cross-backend tolerance on a software adapter (SwiftShader in CI), if not 1/255. */
   softwareTolerance?: number
 }
@@ -127,14 +129,61 @@ const SCENES: Record<string, GoldenScene> = {
         .position.set(128, 34, 0)
     },
   },
+  // A bordered panel rotated 12° clips rotated cards to the inside of its border; each card
+  // clips an overflowing circle (two nested masks), and one card straddles the panel's edge.
+  'rotated-mask': {
+    clear: '#d9dde5',
+    camera: pixelCamera(S, S),
+    build(batch, root) {
+      const panel = batch.createRect({
+        size: [170, 200],
+        borderRadius: 24,
+        backgroundColor: '#f4f1ec',
+        borderWidth: 5,
+        borderColor: '#1f2233',
+      })
+      panel.position.set(128, 128, 0)
+      panel.rotation.z = (12 * Math.PI) / 180
+      root.add(panel)
+      const clip = new UIRectMask({ source: panel })
+      panel.add(clip)
+      const colours = ['#e5484d', '#ffc53d', '#12a594', '#6e56cf']
+      colours.forEach((colour, i) => {
+        const card = batch.createRect({
+          size: [150, 54],
+          borderRadius: 14,
+          backgroundColor: '#ffffff',
+        })
+        card.position.set(i === 3 ? 40 : 0, 75 - i * 62, 1)
+        card.rotation.z = (-5 * Math.PI) / 180
+        clip.add(card)
+        const inner = new UIRectMask({ source: card })
+        card.add(inner)
+        const circle = batch.createRect({
+          size: [60, 60],
+          borderRadius: 30,
+          backgroundColor: colour,
+        })
+        circle.position.set(-70, 8, 1)
+        inner.add(circle)
+        const line = batch.createRect({
+          size: [90, 8],
+          borderRadius: 4,
+          backgroundColor: '#dfe3ea',
+        })
+        line.position.set(20, 6, 1)
+        inner.add(line)
+      })
+    },
+  },
 }
 
 for (const [name, scene] of Object.entries(SCENES)) {
   test(`golden: ${name}`, async () => {
     const batch = new UIRectBatch()
-    scene.build(batch)
     const root = new Scene()
     root.add(batch)
+    scene.build(batch, root)
     const backends = webgpuAvailable ? (['webgpu', 'webgl'] as const) : (['webgl'] as const)
     const images: Float32Array[] = []
     for (const backend of backends) {
