@@ -2,16 +2,19 @@
 
 Answers to the M0 questions in [spec.md](spec.md) §M0, measured with three r187 in Chromium on macOS (Apple silicon, Metal). Each answer points at the test that checks it, so a three.js upgrade that changes the answer fails CI.
 
-| Question                                                 | WebGPU                                                                           | WebGL2 | Consequence                                                                   |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------- |
-| 1,000 instanced rects with per-instance attributes       | One draw call; correct colours                                                   | Same   | Batch design stands.                                                          |
-| Images agree across backends                             | Yes, exactly (0 difference) once pixel width is computed as below                |        | Exit criterion met.                                                           |
-| One interleaved instanced buffer, read by attribute name | Works                                                                            | Works  | Kept as an optimisation; per-slot attributes stay the default.                |
-| `fwidth` inside `If` on a varying                        | Compiles; value correct when the whole 2×2 quad takes the branch                 | Same   | Undefined by spec, and fails validation in Firefox (see below). Hoist anyway. |
-| Per-object `uniformArray`                                | Each material has its own array; mutating a `Vector4` uploads on the next render | Same   | Mask table can be per batch.                                                  |
-| Flat varyings                                            | `varying(n).setInterpolation(InterpolationSamplingType.FLAT)` works              | Same   | Use for style slots.                                                          |
+| Question                                                 | WebGPU                                                                                                              | WebGL2 | Consequence                                                                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------- |
+| 1,000 instanced rects with per-instance attributes       | One draw call; correct colours                                                                                      | Same   | Batch design stands.                                                                                        |
+| Images agree across backends                             | Yes, exactly (0 difference) once pixel width is computed as below                                                   |        | Exit criterion met.                                                                                         |
+| One interleaved instanced buffer, read by attribute name | Works                                                                                                               | Works  | Kept as an optimisation; per-slot attributes stay the default.                                              |
+| `fwidth` inside `If` on a varying                        | Compiles; value correct when the whole 2×2 quad takes the branch                                                    | Same   | Undefined by spec, and fails validation in Firefox (see below). Hoist anyway.                               |
+| Per-object `uniformArray`                                | Each material has its own array; mutating a `Vector4` uploads on the next render                                    | Same   | Mask table can be per batch.                                                                                |
+| Flat varyings                                            | `varying(n).setInterpolation(InterpolationSamplingType.FLAT)` works                                                 | Same   | Use for style slots.                                                                                        |
+| `toneMapped = false` with `renderer.toneMapping` set     | **Ignored**: tone mapping runs in the output pass over the whole frame (linear 0.5 reads 197 under ACES either way) | Same   | Render UI with `NoToneMapping` (R3F v10: `renderer={{ toneMapping: NoToneMapping }}`; v9: `<Canvas flat>`). |
+| Canvas blend space                                       | **Linear**: 50 % white over black reads 188, not 128                                                                | Same   | Soft shadow tails and thin edges read lighter than CSS and Unity's gamma UI. See below.                     |
+| Blend space in XR                                        | Pending: Quest check by Jon with `#/colour-card`                                                                    |        |                                                                                                             |
 
-Tests: `tests/gpu/spike/instanced.test.ts`, `tests/gpu/spike/probes.test.ts`.
+Tests: `tests/gpu/spike/instanced.test.ts`, `tests/gpu/spike/probes.test.ts`, `tests/gpu/spike/colour.test.ts`.
 
 ## Details
 
@@ -50,3 +53,18 @@ Rendering to the canvas costs one extra draw call: `WebGPURenderer` renders the 
 ### Headless browsers
 
 `chrome-headless-shell` (Playwright's default headless Chromium) cannot present a WebGPU canvas: texture creation fails with "Invalid Texture". Render targets work. The GPU tests run Playwright's full Chromium (`channel: 'chromium'`, new headless mode), which can present one.
+
+### Tone mapping
+
+`WebGPURenderer` applies `renderer.toneMapping` and the output colour-space conversion in an output pass after the scene has been drawn into a linear half-float target. Per-material `toneMapped` flags therefore have no effect: under ACES, linear 0.5 reads 197 with `toneMapped` true or false. This confirms what the third-party uikit TSL port reported. The docs will recommend `NoToneMapping` for scenes with UI. A scene that needs tone-mapped 3D content next to untouched UI needs a two-pass setup (for example, UI composited after a tone-mapped scene pass); M7 can look at a helper for that.
+
+`colour.test.ts` pins this behaviour, so a three release that starts honouring `toneMapped` fails the test and prompts an update here.
+
+### Blend space
+
+Both backends blend in linear space, because the scene is drawn into a linear intermediate target before the output pass encodes to sRGB. Unity's UIRect, in a gamma-space UI, and CSS both blend in sRGB. The results:
+
+- Border over fill is composited in sRGB inside the shader (decision 4), so a translucent border over its own fill matches Unity and CSS.
+- Everything blended by the framebuffer (rect edges and shadows over the scene) is linear. Anti-aliased edges and shadow tails will look lighter than in Unity. M3's shadow gallery comparison should account for this before treating a difference as a bug.
+
+The `#/colour-card` demo shows a 50 % white-over-black patch beside sRGB 128 and 188 swatches. On screen it matches 188 on both backends. In XR the same card answers the question for the headset's framebuffer; three's XR path on `WebGPURenderer` uses the WebGL2 backend, so open `?webgl#/colour-card`.
