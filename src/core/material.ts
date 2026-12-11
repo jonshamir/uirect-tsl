@@ -1,5 +1,15 @@
 import { DoubleSide, InterpolationSamplingType, MeshBasicNodeMaterial } from 'three/webgpu'
-import { attribute, clamp, mat4, min, positionGeometry, varying, vec4 } from 'three/tsl'
+import {
+  attribute,
+  clamp,
+  float,
+  mat4,
+  min,
+  positionGeometry,
+  select,
+  varying,
+  vec4,
+} from 'three/tsl'
 import { border } from '../nodes/border.ts'
 import { linearToSrgb, over, srgbToLinear } from '../nodes/color.ts'
 import { sdfPixelWidth } from '../nodes/pixelWidth.ts'
@@ -81,6 +91,9 @@ function buildMaterial(): MeshBasicNodeMaterial {
   const composite = over(fill, stroke)
 
   material.colorNode = vec4(srgbToLinear(composite.xyz as Vec3Node), 1)
-  material.opacityNode = composite.w.mul(edgeCoverage(dist, band.x as FloatNode, pw))
+  // Shadow instances (modes 1 and 2) are packed from M2 on but drawn from M3; until then they
+  // contribute nothing.
+  const isFill = select(a0.z.equal(0), float(1), float(0))
+  material.opacityNode = composite.w.mul(edgeCoverage(dist, band.x as FloatNode, pw)).mul(isFill)
   return material
 }

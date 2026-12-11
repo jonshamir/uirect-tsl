@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import { Color, Group, OrthographicCamera, Scene, type Object3D } from 'three/webgpu'
+import { Color, Group, Matrix4, Mesh, OrthographicCamera, Scene, type Object3D } from 'three/webgpu'
+import { createInstanceGeometry } from '../../src/core/instanceGeometry.ts'
 import { createUIRectMaterial } from '../../src/core/material.ts'
+import { runLength, writeRun } from '../../src/core/pack.ts'
+import { resolveStyle, type UIRectStyle } from '../../src/core/style.ts'
 import {
   createRenderer,
   describeBackends,
@@ -33,6 +36,39 @@ describeBackends(
     }
     const at = (px: Float32Array, x: number, y: number) => pixelAt(px, S, x, y)
     const centred = (r: Omit<TestRect, 'position'>): TestRect => ({ ...r, position: [64, 64, 0] })
+
+    /** One rect at the canvas centre, packed by writeRun (fill plus shadow instances). */
+    async function renderStyle(style: UIRectStyle): Promise<Float32Array> {
+      const resolved = resolveStyle(style)
+      const geometry = createInstanceGeometry(8)
+      const array = (geometry.getAttribute('m0') as unknown as { data: { array: Float32Array } })
+        .data.array
+      geometry.instanceCount = writeRun(
+        array,
+        0,
+        resolved,
+        new Matrix4().makeTranslation(64, 64, 0),
+      )
+      expect(geometry.instanceCount).toBe(runLength(resolved))
+      const mesh = new Mesh(geometry, createUIRectMaterial())
+      mesh.frustumCulled = false
+      const renderer = getRenderer()
+      renderer.setClearColor(new Color(0, 0, 0), 1)
+      return renderToFloat(renderer, sceneOf(mesh), pixelCamera(S, S), S, S)
+    }
+
+    test('shadow instances (modes 1 and 2) draw nothing until M3', async () => {
+      const px = await renderStyle({
+        size: [32, 32],
+        backgroundColor: 'transparent',
+        boxShadow: [
+          { color: '#f00', blur: 0, spread: 0, offset: [40, 0, 0] },
+          { inset: true, color: '#0f0', blur: 0, spread: 4, offset: [0, 0, 0] },
+        ],
+      })
+      expect(at(px, 104, 64)).toEqual(CLEAR) // where the drop shadow would be
+      expect(at(px, 64, 64)).toEqual(CLEAR) // where the inset shadow would be
+    })
 
     test('fills the centre with the fill colour', async () => {
       const fill = [0.2, 0.5, 0.8, 1] as const
