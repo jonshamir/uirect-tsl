@@ -21,6 +21,8 @@ export enum RectMode {
   Fill = 0,
   DropShadow = 1,
   InsetShadow = 2,
+  /** A fill that samples its batch's `map`. */
+  TexturedFill = 3,
 }
 
 export type Vec4 = readonly [number, number, number, number]

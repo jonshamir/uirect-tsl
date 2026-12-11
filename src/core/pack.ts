@@ -91,7 +91,8 @@ function writeShadow(
  * then the fill, then visible inset shadows last to first (index 0 is topmost, as in CSS).
  * `matrix` is the rect's transform relative to the batch. Returns the instance count, which
  * equals {@link runLength}. `maskSlot` (a4.w) is the rect's nearest mask in the batch's
- * mask table, or −1. Port of Unity's `UIRectRenderer.Populate`.
+ * mask table, or −1; `textured` makes the fill sample the batch's map. Port of Unity's
+ * `UIRectRenderer.Populate`.
  */
 export function writeRun(
   array: Float32Array,
@@ -99,6 +100,7 @@ export function writeRun(
   style: Readonly<ResolvedStyle>,
   matrix: Matrix4,
   maskSlot = -1,
+  textured = false,
 ): number {
   const shadows = style.boxShadow
   let i = first
@@ -111,7 +113,7 @@ export function writeRun(
     i++,
     style,
     matrix,
-    RectMode.Fill,
+    textured ? RectMode.TexturedFill : RectMode.Fill,
     style.borderWidth,
     style.backgroundColor,
     maskSlot,

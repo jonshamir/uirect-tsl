@@ -11,6 +11,7 @@ import {
   type InterleavedBufferAttribute,
   type MeshBasicNodeMaterial,
   type Object3D,
+  type Texture,
 } from 'three/webgpu'
 import { FLOATS_PER_INSTANCE, createInstanceGeometry } from './instanceGeometry.ts'
 import { createUIRectMaterial } from './material.ts'
@@ -37,6 +38,11 @@ export interface UIRectBatchOptions {
    * walks the subtree. The React components use `'tree'`.
    */
   order?: 'insertion' | 'tree'
+  /**
+   * Texture drawn by the fills of rects whose style `map` is this same texture; other rects
+   * draw untextured. One texture per batch.
+   */
+  map?: Texture | null
 }
 
 const F = FLOATS_PER_INSTANCE
@@ -124,10 +130,13 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   private _anyMasked = false
   /** Registered rects whose style has a bevel; the bevel variant draws while one is drawn. */
   private readonly _bevelled = new Set<UIRect>()
+  private _map: Texture | null
+  private _warnedMap = false
 
-  constructor({ capacity = 256, order = 'insertion' }: UIRectBatchOptions = {}) {
+  constructor({ capacity = 256, order = 'insertion', map = null }: UIRectBatchOptions = {}) {
     const initial = Math.max(1, Math.floor(capacity))
-    super(createInstanceGeometry(initial), createUIRectMaterial())
+    super(createInstanceGeometry(initial), createUIRectMaterial({ map: map ?? undefined }))
+    this._map = map
     this._capacity = initial
     this.order = order
   }
@@ -138,6 +147,33 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
    */
   get maskTable(): UIRectMaskTable | null {
     return this._maskTable
+  }
+
+  /** The texture this batch's matching rects draw; see {@link UIRectBatchOptions.map}. */
+  get map(): Texture | null {
+    return this._map
+  }
+
+  set map(map: Texture | null) {
+    if (map === this._map) return
+    this._map = map
+    this._warnedMap = false
+    // Fill modes depend on the map: rewrite every drawn rect (run lengths are unchanged).
+    for (const rect of this._registered) if (rect._drawn && rect._first >= 0) this._dirty.add(rect)
+  }
+
+  /** Whether `rect`'s fill samples this batch's map; warns once about a mismatched map. */
+  private _textured(rect: UIRect): boolean {
+    const map = rect._style.map
+    if (map === null) return false
+    if (map === this._map) return true
+    if (!this._warnedMap) {
+      this._warnedMap = true
+      console.warn(
+        "uirect-tsl: a rect's map differs from its batch's map; it draws untextured (each texture needs its own batch)",
+      )
+    }
+    return false
   }
 
   /** Last chance to sync rects that updated after the batch in this frame's traversal. */
@@ -342,7 +378,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
         break
       }
     const mask = this._anyMasked && this._maskTable ? this._maskTable : undefined
-    const material = createUIRectMaterial({ bevel, mask })
+    const material = createUIRectMaterial({ bevel, mask, map: this._map ?? undefined })
     if (this.material !== material) this.material = material
   }
 
@@ -405,6 +441,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
         rect._style,
         rect._relativeMatrix.copy(this._relative(rect)),
         rect._maskSlot,
+        this._textured(rect),
       )
       i += rect._count
     }
@@ -437,7 +474,14 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
       this._fullUploadPending = true
     }
     for (const rect of this._dirty) {
-      writeRun(array, rect._first, rect._style, rect._relativeMatrix, rect._maskSlot)
+      writeRun(
+        array,
+        rect._first,
+        rect._style,
+        rect._relativeMatrix,
+        rect._maskSlot,
+        this._textured(rect),
+      )
       if (ranged) buffer.addUpdateRange(rect._first * F, rect._count * F)
     }
     buffer.needsUpdate = true
@@ -488,6 +532,7 @@ export class UIRectBatch extends Mesh<InstancedBufferGeometry, MeshBasicNodeMate
   override copy(source: this, recursive?: boolean): this {
     super.copy(source, recursive)
     ;(this as { order: UIRectBatch['order'] }).order = source.order
+    this._map = source._map
     this._capacity = source._capacity
     this.geometry = createInstanceGeometry(this._capacity)
     const pairs = new Map<Object3D, Object3D>()

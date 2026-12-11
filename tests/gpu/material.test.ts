@@ -247,10 +247,6 @@ describe('createUIRectMaterial', () => {
     expect(createUIRectMaterial({})).toBe(createUIRectMaterial({ bevel: false }))
   })
 
-  test('rejects map until it lands', () => {
-    expect(() => createUIRectMaterial({ map: true })).toThrow('uirect-tsl: map arrives in 0.2')
-  })
-
   test('one masked material per mask table, distinct from the shared one', () => {
     const a = new UIRectMaskTable()
     expect(createUIRectMaterial({ mask: a })).toBe(createUIRectMaterial({ mask: a }))

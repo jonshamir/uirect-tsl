@@ -25,6 +25,7 @@ describe('mergeStyle', () => {
       zIndex: 0,
       bevelWidth: 0,
       bevelStrength: 1,
+      map: null,
     })
   })
 

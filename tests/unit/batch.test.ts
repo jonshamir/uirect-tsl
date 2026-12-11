@@ -3,10 +3,11 @@ import {
   Matrix4,
   Raycaster,
   Scene,
+  Texture,
   type Intersection,
   type InterleavedBufferAttribute,
 } from 'three/webgpu'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { FLOATS_PER_INSTANCE, RectMode } from '../../src/core/instanceGeometry.ts'
 import { UIRect } from '../../src/core/UIRect.ts'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
@@ -556,6 +557,85 @@ describe('bevel variant', () => {
     const keys = [{}, { bevel: true }, { mask: table }, { bevel: true, mask: table }]
     const materials = keys.map((k) => createUIRectMaterial(k))
     expect(new Set(materials).size).toBe(4)
+    keys.forEach((k, i) => expect(createUIRectMaterial(k)).toBe(materials[i]))
+  })
+})
+
+describe('map', () => {
+  /** Fill-instance mode (a0.z) of every drawn instance, in buffer order. */
+  const modes = (batch: UIRectBatch) =>
+    Array.from({ length: batch.geometry.instanceCount }, (_, i) => arrayOf(batch)[i * F + 18])
+
+  function textured() {
+    const map = new Texture()
+    const batch = new UIRectBatch({ map })
+    const scene = new Scene().add(batch)
+    const image = batch.createRect({ size: [10, 10], map })
+    const plain = batch.createRect({ size: [10, 10] })
+    scene.add(image, plain)
+    scene.updateMatrixWorld()
+    batch.update()
+    return { map, batch, scene, image, plain }
+  }
+
+  test("a rect whose map is its batch's draws a textured fill; others a plain one", () => {
+    const { batch } = textured()
+    expect(modes(batch)).toEqual([RectMode.TexturedFill, RectMode.Fill])
+  })
+
+  test('the batch draws with the map variant while it has a map', () => {
+    const { batch, map } = textured()
+    expect(batch.material).toBe(createUIRectMaterial({ map }))
+    batch.map = null
+    batch.update()
+    expect(batch.material).toBe(createUIRectMaterial())
+  })
+
+  test("a rect whose map differs from its batch's draws untextured, with one warning", () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { batch, scene } = textured()
+    const other = new Texture()
+    scene.add(batch.createRect({ map: other }), batch.createRect({ map: other }))
+    scene.updateMatrixWorld()
+    batch.update()
+    expect(modes(batch)).toEqual([
+      RectMode.TexturedFill,
+      RectMode.Fill,
+      RectMode.Fill,
+      RectMode.Fill,
+    ])
+    expect(warn).toHaveBeenCalledOnce()
+    expect(warn.mock.calls[0]![0]).toMatch(/each texture needs its own batch/)
+    warn.mockRestore()
+  })
+
+  test("changing the batch's map rewrites the modes on the next update", () => {
+    const { batch, image } = textured()
+    batch.map = new Texture()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    batch.update()
+    expect(modes(batch)).toEqual([RectMode.Fill, RectMode.Fill])
+    batch.map = image.style.map
+    batch.update()
+    expect(modes(batch)[0]).toBe(RectMode.TexturedFill)
+    vi.restoreAllMocks()
+  })
+
+  test("setting a rect's map to its batch's textures it without a rebuild", () => {
+    const { batch, plain, map } = textured()
+    plain.setStyle({ map })
+    batch.update()
+    expect(modes(batch)).toEqual([RectMode.TexturedFill, RectMode.TexturedFill])
+  })
+
+  test('every bevel × map × mask key is its own stable material', () => {
+    const table = new UIRectMaskTable()
+    const map = new Texture()
+    const keys = [false, true].flatMap((bevel) =>
+      [undefined, map].flatMap((m) => [undefined, table].map((mask) => ({ bevel, map: m, mask }))),
+    )
+    const materials = keys.map((k) => createUIRectMaterial(k))
+    expect(new Set(materials).size).toBe(8)
     keys.forEach((k, i) => expect(createUIRectMaterial(k)).toBe(materials[i]))
   })
 })

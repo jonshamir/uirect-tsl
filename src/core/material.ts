@@ -1,4 +1,9 @@
-import { DoubleSide, InterpolationSamplingType, MeshBasicNodeMaterial } from 'three/webgpu'
+import {
+  DoubleSide,
+  InterpolationSamplingType,
+  MeshBasicNodeMaterial,
+  type Texture,
+} from 'three/webgpu'
 import {
   Fn,
   If,
@@ -16,6 +21,7 @@ import {
   normalize,
   positionGeometry,
   select,
+  texture,
   varying,
   vec2,
   vec3,
@@ -38,7 +44,8 @@ import type { UIRectMaskTable } from './maskTable.ts'
 export interface UIRectMaterialFeatures {
   /** Shade fills with their bevel (`a4.y`, `a4.z`), lit by {@link bevelLight}. */
   bevel?: boolean
-  map?: boolean
+  /** Sample this texture in fills packed as `TexturedFill` (one material per texture). */
+  map?: Texture
   /** Clip each instance by the mask chain at its `a4.w` slot in this table (one material per table). */
   mask?: UIRectMaskTable
 }
@@ -56,14 +63,13 @@ const cache = new WeakMap<object, WeakMap<object, Map<boolean, MeshBasicNodeMate
  * Bevel and map arrive in 0.2.
  */
 export function createUIRectMaterial(features: UIRectMaterialFeatures = {}): MeshBasicNodeMaterial {
-  const { bevel = false, map = false, mask } = features
-  if (map) throw new Error('uirect-tsl: map arrives in 0.2')
+  const { bevel = false, map, mask } = features
   let byMap = cache.get(mask ?? NONE)
   if (!byMap) cache.set(mask ?? NONE, (byMap = new WeakMap()))
-  let byBevel = byMap.get(NONE)
-  if (!byBevel) byMap.set(NONE, (byBevel = new Map()))
+  let byBevel = byMap.get(map ?? NONE)
+  if (!byBevel) byMap.set(map ?? NONE, (byBevel = new Map()))
   let material = byBevel.get(bevel)
-  if (!material) byBevel.set(bevel, (material = buildMaterial({ table: mask, bevel })))
+  if (!material) byBevel.set(bevel, (material = buildMaterial({ table: mask, bevel, map })))
   return material
 }
 
@@ -78,9 +84,10 @@ const flat = <T extends Vec4Node>(name: string): T =>
 interface BuildOptions {
   table?: UIRectMaskTable | undefined
   bevel: boolean
+  map?: Texture | undefined
 }
 
-function buildMaterial({ table, bevel }: BuildOptions): MeshBasicNodeMaterial {
+function buildMaterial({ table, bevel, map }: BuildOptions): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -147,11 +154,26 @@ function buildMaterial({ table, bevel }: BuildOptions): MeshBasicNodeMaterial {
     const pwv = pw.toVar('uirect_pw')
     const clip =
       table && vWorld ? maskCoverage(table, a4.w as FloatNode, vWorld).toVar('uirect_clip') : null
+    // Rect UV (+y up, as three's flipY images); beyond 0..1 under an outside border. Sampled
+    // here, before the branch, for its implicit derivatives.
+    const uv = vP.div(max(a0.xy, vec2(1e-6))).add(0.5)
+    const texel = map ? (texture(map, uv) as unknown as Vec4Node).toVar('uirect_texel') : null
     const out = vec4(0).toVar('uirect_out')
-    If(a0.z.equal(RectMode.Fill), () => {
+    If(a0.z.equal(RectMode.Fill).or(a0.z.equal(RectMode.TexturedFill)), () => {
       const band = border(dist, pwv, a0.w as FloatNode, a4.x as FloatNode)
+      // The texture, tinted, inside the rect only: an outside border band shows the tint.
+      const inside = uv.x
+        .greaterThanEqual(0)
+        .and(uv.x.lessThanEqual(1))
+        .and(uv.y.greaterThanEqual(0))
+        .and(uv.y.lessThanEqual(1))
+      const tint = texel
+        ? (a2.mul(
+            select(a0.z.equal(RectMode.TexturedFill).and(inside), texel, vec4(1)),
+          ) as Vec4Node)
+        : a2
       // Composite border over fill in sRGB, as Unity's gamma-space UI and CSS do.
-      const fill = vec4(linearToSrgb(a2.xyz as Vec3Node), a2.w) as Vec4Node
+      const fill = vec4(linearToSrgb(tint.xyz as Vec3Node), tint.w) as Vec4Node
       const stroke = vec4(linearToSrgb(a3.xyz as Vec3Node), a3.w.mul(band.y)) as Vec4Node
       const composite = over(fill, stroke)
       const alpha = composite.w.mul(edgeCoverage(dist, band.x as FloatNode, pwv))

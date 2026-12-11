@@ -1,3 +1,4 @@
+import type { Texture } from 'three/webgpu'
 import { parseColor, type ColorInput, type RGBA } from './colorInput.ts'
 
 export type BorderAlign = 'inside' | 'middle' | 'outside'
@@ -44,6 +45,11 @@ export interface UIRectStyle {
   bevelWidth?: number
   /** How strongly the bevel shades; 0 for none. */
   bevelStrength?: number
+  /**
+   * Texture for the fill, tinted by `backgroundColor`. Drawn only by a batch whose `map` is
+   * the same texture (one texture per batch); `null` for none.
+   */
+  map?: Texture | null
 }
 
 export interface ResolvedShadow {
@@ -67,6 +73,7 @@ export interface ResolvedStyle {
   zIndex: number
   bevelWidth: number
   bevelStrength: number
+  map: Texture | null
 }
 
 /** Unity's `UIRectShadow.Default`. */
@@ -90,6 +97,7 @@ export const DEFAULT_STYLE: Readonly<ResolvedStyle> = Object.freeze({
   zIndex: 0,
   bevelWidth: 0,
   bevelStrength: 1,
+  map: null,
 } satisfies ResolvedStyle)
 
 /** Non-negative and finite; NaN and negatives become 0. */
@@ -150,6 +158,7 @@ export function mergeStyle(current: Readonly<ResolvedStyle>, patch: UIRectStyle)
     zIndex: p.zIndex === undefined ? current.zIndex : finite(p.zIndex),
     bevelWidth: p.bevelWidth === undefined ? current.bevelWidth : length(p.bevelWidth),
     bevelStrength: p.bevelStrength === undefined ? current.bevelStrength : length(p.bevelStrength),
+    map: p.map === undefined ? current.map : p.map,
   }
 }
 
