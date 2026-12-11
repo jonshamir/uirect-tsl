@@ -98,16 +98,26 @@ export async function renderToFloat(
   const previous = renderer.getRenderTarget()
   renderer.setRenderTarget(target)
   renderer.render(scene, camera)
-  let pixels = (await renderer.readRenderTargetPixelsAsync(
+  renderer.setRenderTarget(previous)
+  const pixels = await readTarget(renderer, target)
+  target.dispose()
+  return pixels
+}
+
+/** Reads a float render target back, unpadded and bottom row first on both backends. */
+export async function readTarget(
+  renderer: WebGPURenderer,
+  target: RenderTarget,
+): Promise<Float32Array> {
+  const { width, height } = target
+  const raw = (await renderer.readRenderTargetPixelsAsync(
     target,
     0,
     0,
     width,
     height,
   )) as Float32Array
-  renderer.setRenderTarget(previous)
-  target.dispose()
-  pixels = unpadRows(pixels, width, height)
+  const pixels = unpadRows(raw, width, height)
   // WebGPU textures are top-row-first, WebGL's bottom-row-first. Normalise to bottom-first.
   if ((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
     flipRows(pixels, width, height)
@@ -128,7 +138,7 @@ function unpadRows(pixels: Float32Array, width: number, height: number): Float32
   return out
 }
 
-function flipRows(pixels: Float32Array, width: number, height: number): void {
+export function flipRows(pixels: Float32Array, width: number, height: number): void {
   const row = width * 4
   const tmp = new Float32Array(row)
   for (let y = 0; y < height >> 1; y++) {

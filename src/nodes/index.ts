@@ -1,2 +1,4 @@
-// TSL nodes: pure functions with no scene objects. Filled in from M1.
-export {}
+// uirect-tsl/nodes: pure TSL functions with no scene objects, reusable from any NodeMaterial.
+// All lengths are in the caller's local units; pixel widths are in the same units.
+export { edgeCoverage, smoothRamp } from './ramp.ts'
+export type { FloatNode, Vec2Node, Vec3Node, Vec4Node } from './types.ts'
