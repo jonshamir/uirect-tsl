@@ -33,5 +33,13 @@ jobs:
       - run: pnpm format:check
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test
+      # Golden images missing or mismatched on this platform: the run writes them (and
+      # <scene>.actual.png on a mismatch). Download, check, and commit the ones you accept.
+      - name: Upload golden images
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-three-${{ matrix.three }}
+          path: tests/gpu/__goldens__
       - run: pnpm build
       - run: pnpm exec publint

@@ -24,6 +24,12 @@ export default defineConfig({
         },
         test: {
           name: 'gpu',
+          // Read by tests/gpu/helpers/golden.ts.
+          provide: {
+            ci: !!process.env.CI,
+            updateGoldens: process.env.UPDATE_GOLDENS === '1',
+            platform: process.platform,
+          },
           include: ['tests/gpu/**/*.test.{ts,tsx}'],
           testTimeout: 30_000,
           browser: {
