@@ -1,4 +1,4 @@
-import { StrictMode, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Canvas, type RootState } from '@react-three/fiber'
 import { Color, NoToneMapping, type Object3D, type WebGPURenderer } from 'three/webgpu'
@@ -28,32 +28,25 @@ export interface Mounted {
  * `frameloop="never"`: tests render into a float target themselves, which works on every
  * adapter, where presenting a WebGPU canvas does not (docs/renderer-notes.md).
  */
-export async function mount(
-  backend: Backend,
-  children: ReactNode,
-  { strict = false }: { strict?: boolean } = {},
-): Promise<Mounted> {
+export async function mount(backend: Backend, children: ReactNode): Promise<Mounted> {
   const div = document.createElement('div')
   div.style.cssText = `position:fixed;left:0;top:0;width:${SIZE}px;height:${SIZE}px`
   document.body.append(div)
   let onCreated!: (state: RootState) => void
   const created = new Promise<RootState>((resolve) => (onCreated = resolve))
   const root: Root = createRoot(div)
-  const tree = (content: ReactNode) => {
-    const canvas = (
-      <Canvas
-        renderer={{ forceWebGL: backend === 'webgl', toneMapping: NoToneMapping, antialias: false }}
-        orthographic
-        camera={{ position: [0, 0, 100], zoom: 1, near: 0.1, far: 1000 }}
-        dpr={1}
-        frameloop="never"
-        onCreated={onCreated}
-      >
-        {content}
-      </Canvas>
-    )
-    return strict ? <StrictMode>{canvas}</StrictMode> : canvas
-  }
+  const tree = (content: ReactNode) => (
+    <Canvas
+      renderer={{ forceWebGL: backend === 'webgl', toneMapping: NoToneMapping, antialias: false }}
+      orthographic
+      camera={{ position: [0, 0, 100], zoom: 1, near: 0.1, far: 1000 }}
+      dpr={1}
+      frameloop="never"
+      onCreated={onCreated}
+    >
+      {content}
+    </Canvas>
+  )
   root.render(tree(children))
   const state = await created
   await settle()

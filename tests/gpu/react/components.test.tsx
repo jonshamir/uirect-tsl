@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { createRef, useState } from 'react'
+import { Activity, createRef, useState } from 'react'
 import { UIRect as CoreUIRect } from '../../../src/core/UIRect.ts'
 import { UIRect, UIRectBatch } from '../../../src/react/index.ts'
 import { describeBackends } from '../backends.ts'
@@ -91,17 +91,44 @@ describeBackends('React components', (backend) => {
     expect(ref.current!.style.borderWidth).toBe(4)
   })
 
-  test('in StrictMode the rect is registered once and draws', async () => {
-    m = await mount(
-      backend,
-      <UIRectBatch>
-        <UIRect size={[32, 32]} backgroundColor="#f00" />
-      </UIRectBatch>,
-      { strict: true },
+  // R3F's reconciler never double-invokes effects, even under StrictMode; <Activity> hiding
+  // and showing is what really runs cleanup then setup again (as a re-suspending Suspense does).
+  test('after an Activity hide/show, a batch and its nested rects draw once', async () => {
+    const scene = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <UIRectBatch>
+          <UIRect size={[32, 32]} backgroundColor="#f00">
+            <UIRect size={[8, 8]} backgroundColor="#00f" />
+          </UIRect>
+        </UIRectBatch>
+      </Activity>
     )
+    m = await mount(backend, scene('visible'))
+    await m.render(scene('hidden'))
+    await m.render(scene('visible'))
     const batches = batchesIn(m.state.scene)
     expect(batches).toHaveLength(1)
-    expect(batches[0]!.rects).toHaveLength(1)
+    expect(batches[0]!.rects).toHaveLength(2)
+    const px = await m.pixels()
+    expect(rgbAt(px, 64 + 12, 64)).toEqual(RED)
+    expect(rgbAt(px, 64, 64)).toEqual(BLUE)
+  })
+
+  test('rects created imperatively on a <UIRectBatch> survive an Activity hide/show', async () => {
+    let made: CoreUIRect | undefined
+    const scene = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <UIRectBatch
+          ref={(batch) => {
+            if (batch && !made) made = batch.createRect({ size: [32, 32], backgroundColor: '#f00' })
+          }}
+        />
+      </Activity>
+    )
+    m = await mount(backend, scene('visible'))
+    await m.render(scene('hidden'))
+    await m.render(scene('visible'))
+    expect(batchesIn(m.state.scene)[0]!.rects).toEqual([made])
     expect(rgbAt(await m.pixels(), 64, 64)).toEqual(RED)
   })
 
@@ -153,12 +180,23 @@ describeBackends('React components', (backend) => {
     expect(rgbAt(px, 64, 64)).toEqual(BLUE)
   })
 
-  test('in StrictMode a bare <UIRect> draws through one private batch', async () => {
-    m = await mount(backend, <UIRect size={[32, 32]} backgroundColor="#f00" />, { strict: true })
+  test('after an Activity hide/show, a bare <UIRect> draws through one private batch', async () => {
+    const scene = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <UIRect size={[32, 32]} backgroundColor="#f00">
+          <UIRect size={[8, 8]} backgroundColor="#00f" />
+        </UIRect>
+      </Activity>
+    )
+    m = await mount(backend, scene('visible'))
+    await m.render(scene('hidden'))
+    await m.render(scene('visible'))
     const batches = batchesIn(m.state.scene)
     expect(batches).toHaveLength(1)
-    expect(batches[0]!.rects).toHaveLength(1)
-    expect(rgbAt(await m.pixels(), 64, 64)).toEqual(RED)
+    expect(batches[0]!.rects).toHaveLength(2)
+    const px = await m.pixels()
+    expect(rgbAt(px, 64 + 12, 64)).toEqual(RED)
+    expect(rgbAt(px, 64, 64)).toEqual(BLUE)
   })
 
   test('a component that animates through a ref keeps one rect across state updates', async () => {

@@ -45,9 +45,11 @@ export function UIRectBatch({
   ...rest
 }: UIRectBatchProps) {
   const [batch] = useState(() => new CoreUIRectBatch({ capacity, order }))
-  // Frees the GPU buffer on unmount. A StrictMode remount reuses the batch; three re-creates
-  // the buffer from its CPU copy on the next draw.
-  useLayoutEffect(() => () => batch.dispose(), [batch])
+  // Frees the GPU buffer on unmount, and only that: a hide/show (<Activity>, a re-suspending
+  // <Suspense>) reuses the batch, and rects created on it imperatively must still be there.
+  // three re-creates the buffer from its CPU copy on the next draw. Each <UIRect> unregisters
+  // itself.
+  useLayoutEffect(() => () => batch.geometry.dispose(), [batch])
   return (
     <BatchContext.Provider value={batch}>
       <primitive object={batch} ref={ref} {...rest}>
@@ -94,7 +96,7 @@ export function UIRect({ ref, children, ...props }: UIRectProps) {
     return () => batch.removeRect(rect)
   }, [batch, rect])
 
-  useLayoutEffect(() => (own ? () => own.dispose() : undefined), [own])
+  useLayoutEffect(() => (own ? () => own.geometry.dispose() : undefined), [own])
 
   const node = (
     <primitive object={rect} ref={ref} {...rest}>
