@@ -13,7 +13,14 @@ export default defineConfig({
       },
       {
         optimizeDeps: {
-          include: ['three/webgpu', 'three/tsl', 'react', 'react-dom/client', '@react-three/fiber'],
+          include: [
+            'three/webgpu',
+            'three/tsl',
+            'react',
+            'react-dom/client',
+            '@react-three/fiber',
+            'r3f9',
+          ],
         },
         test: {
           name: 'gpu',
