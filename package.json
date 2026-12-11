@@ -52,11 +52,17 @@
     }
   },
   "devDependencies": {
+    "@react-three/fiber": "10.0.0-beta.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitest/browser-playwright": "^5.1.2",
     "playwright": "^1.66.0",
     "prettier": "^3.10.2",
     "publint": "^0.3.25",
+    "r3f9": "npm:@react-three/fiber@^9.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "three": "^0.187.0",
     "tsdown": "^0.23.10",
     "typescript": "^7.0.2",

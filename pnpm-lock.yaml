@@ -7,14 +7,16 @@ settings:
 importers:
 
   .:
-    dependencies:
-      '@react-three/fiber':
-        specifier: '>=9'
-        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
-      react:
-        specifier: ^19
-        version: 19.3.1
     devDependencies:
+      '@react-three/fiber':
+        specifier: 10.0.0-beta.1
+        version: 10.0.0-beta.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
       '@types/three':
         specifier: ^0.187.0
         version: 0.187.0
@@ -30,6 +32,15 @@ importers:
       publint:
         specifier: ^0.3.25
         version: 0.3.25
+      r3f9:
+        specifier: npm:@react-three/fiber@^9.8.2
+        version: '@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)'
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
       three:
         specifier: ^0.187.0
         version: 0.187.0
