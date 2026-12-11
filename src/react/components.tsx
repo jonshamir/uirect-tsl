@@ -37,17 +37,21 @@ export type UIRectBatchProps = UIRectBatchOptions &
 /**
  * Draws every `<UIRect>` below it in one call. Renders a core `UIRectBatch` (an Object3D), so
  * it takes the usual object props. The batch lives as long as the component; `capacity` and
- * `order` are read once. Rects paint in React tree order (a parent under its children,
+ * `order` are read once, `map` follows the prop. Rects paint in React tree order (a parent under its children,
  * siblings in order) unless `zIndex` says otherwise.
  */
 export function UIRectBatch({
   capacity,
   order = 'tree',
+  map = null,
   ref,
   children,
   ...rest
 }: UIRectBatchProps) {
-  const [batch] = useState(() => new CoreUIRectBatch({ capacity, order }))
+  const [batch] = useState(() => new CoreUIRectBatch({ capacity, order, map }))
+  useLayoutEffect(() => {
+    batch.map = map
+  }, [batch, map])
   // Frees the GPU buffer on unmount, and only that: a hide/show (<Activity>, a re-suspending
   // <Suspense>) reuses the batch, and rects created on it imperatively must still be there.
   // three re-creates the buffer from its CPU copy on the next draw. Each <UIRect> unregisters
@@ -76,16 +80,26 @@ export type UIRectProps = UIRectStyle &
  *
  * Inside a `<UIRectBatch>` it draws with that batch. Outside one it creates a private batch,
  * which its nested `<UIRect>`s share: one draw call for the rect, its shadows and children.
+ *
+ * A rect with a `map` (one texture per batch) always draws with a private batch for that
+ * texture, shared untextured by its nested rects. Changing the texture keeps that batch;
+ * adding or removing `map` inside a `<UIRectBatch>` moves the rect between batches, which
+ * remounts its children.
  */
 export function UIRect({ ref, children, ...props }: UIRectProps) {
   const [style, rest] = pickStyle(props)
   const context = useContext(BatchContext)
   const [rect] = useState(() => new CoreUIRect())
+  const map = style.map ?? null
+  const needsOwn = !context || map !== null
   const own = useMemo(
-    () => (context ? null : new CoreUIRectBatch({ capacity: 16, order: 'tree' })),
-    [context],
+    () => (needsOwn ? new CoreUIRectBatch({ capacity: 16, order: 'tree' }) : null),
+    [needsOwn],
   )
-  const batch = context ?? own!
+  const batch = own ?? context!
+  useLayoutEffect(() => {
+    if (own) own.map = map
+  }, [own, map])
 
   const declared = useRef<UIRectStyle | undefined>(undefined)
   useLayoutEffect(() => {

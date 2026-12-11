@@ -13,6 +13,7 @@ export const STYLE_KEYS = [
   'zIndex',
   'bevelWidth',
   'bevelStrength',
+  'map',
 ] as const satisfies readonly (keyof UIRectStyle)[]
 
 const styleKeys: ReadonlySet<string> = new Set(STYLE_KEYS)
@@ -35,6 +36,10 @@ function equal(a: unknown, b: unknown): boolean {
     return Array.isArray(b) && a.length === b.length && a.every((v, i) => equal(v, b[i]))
   }
   if (Array.isArray(b)) return false
+  // A texture is a GPU resource: the same one or a different one, never "equal by value".
+  if ((a as { isTexture?: boolean }).isTexture || (b as { isTexture?: boolean }).isTexture) {
+    return false
+  }
   const ca = a as { isColor?: boolean; r: number; g: number; b: number }
   const cb = b as typeof ca
   if (ca.isColor || cb.isColor) {

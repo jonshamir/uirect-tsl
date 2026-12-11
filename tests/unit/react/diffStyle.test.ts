@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { DataTexture } from 'three/webgpu'
 import { DEFAULT_SHADOW, DEFAULT_STYLE } from '../../../src/core/style.ts'
 import { STYLE_KEYS, diffStyle, pickStyle } from '../../../src/react/diffStyle.ts'
 
@@ -76,4 +77,23 @@ describe('pickStyle', () => {
 
 test('STYLE_KEYS includes the bevel props', () => {
   expect(STYLE_KEYS).toEqual(expect.arrayContaining(['bevelWidth', 'bevelStrength']))
+})
+
+describe('map', () => {
+  test('textures compare by identity, not by value', () => {
+    const a = new DataTexture(new Uint8Array(4), 1, 1)
+    const b = new DataTexture(new Uint8Array(4), 1, 1)
+    b.uuid = a.uuid // equal in every field a deep compare would read
+    expect(diffStyle({ map: a }, { map: a })).toBeNull()
+    expect(diffStyle({ map: a }, { map: b })).toEqual({ map: b })
+  })
+
+  test('removing map reverts it to null', () => {
+    const a = new DataTexture(new Uint8Array(4), 1, 1)
+    expect(diffStyle({ map: a }, {})).toEqual({ map: null })
+  })
+
+  test('map is a style key', () => {
+    expect(STYLE_KEYS).toContain('map')
+  })
 })
