@@ -1,0 +1,86 @@
+# uirect-tsl roadmap
+
+Source design: [spec.md](spec.md). Detailed plans live in [plans/](plans/).
+
+## Decisions (confirmed 2026-12-11)
+
+1. **Prop names:** CSS and uikit names (`backgroundColor`, `borderRadius`, `boxShadow`).
+2. **Shadow spread:** CSS semantics. A spread of 10 grows the shadow by 10 on each side (Unity grew it by 5).
+3. **Renderer scope:** `WebGPURenderer` only, on its WebGPU and WebGL2 backends.
+4. **Compositing space:** border over fill is composited in sRGB inside the shader, using three's exact sRGB transfer functions rather than Unity's `pow 2.2`.
+5. **Repository:** a separate MIT repo, cross-linked with UIRect.
+
+## Refinement found while planning
+
+In three r187, `NodeMaterial.setupPosition` applies the `InstancedMesh` instance transform and then assigns `positionNode`, which overwrites it. Quad growth for borders and shadows needs `positionNode`, so the batch is a plain `Mesh` with an `InstancedBufferGeometry` rather than an `InstancedMesh`. The rect matrix is carried as four instanced vec4 attributes (`m0..m3`, columns) and applied by the material. The attribute budget is unchanged (10 of 16 slots). Every per-instance slot is read by attribute name, so one material serves every batch with the same feature key.
+
+## Milestones
+
+Detailed plans for M2 onward are written after M0's `docs/renderer-notes.md` answers the renderer questions.
+
+### M0: Spike and scaffold — plan: [2026-12-11-m0-m1](plans/2026-12-11-m0-m1.md)
+
+- [ ] Scaffold: pnpm, TypeScript, three-entry build, vitest (node + browser), `examples/` app on R3F v10 beta
+- [ ] 1,000 instanced SDF rects on WebGPU and WebGL2
+- [ ] Interleaved instanced buffer probe
+- [ ] `fwidth` inside `If` probe
+- [ ] Per-object `uniformArray` and flat varyings probe
+- [ ] Tone mapping and framebuffer blend space, on canvas and in XR
+- [ ] Pin the minimum three.js version; CI against the latest release
+
+### M1: Fill and border nodes — plan: [2026-12-11-m0-m1](plans/2026-12-11-m0-m1.md)
+
+- [ ] `smoothRamp`, `edgeCoverage`, `sdgRoundedBox`, `border`, `over` with CPU twins
+- [ ] Node-versus-reference GPU harness
+- [ ] `createUIRectMaterial`, fill mode
+- [ ] Demos: style grid, hairline at distance, grazing-angle orbit
+
+### M2: Batch and instance store (detailed plan after M0)
+
+- [ ] `UIRectBatch` (Mesh + InstancedBufferGeometry): capacity growth, style attributes, update ranges, rebuild on topology change
+- [ ] `UIRect` proxy: style state, `setStyle`, matrix dirty tracking through `updateMatrixWorld`
+- [ ] Paint order: `zIndex`, insertion order, per-rect instance run
+- [ ] Bounding sphere for frustum culling
+- [ ] `raycast` with the CPU SDF hit test
+- [ ] Port `mergeStyle` and the `UIRectStyleTests` cases
+
+Exit: 10,000 rects draw in one call, and changing one rect's colour uploads only that rect's range.
+
+### M3: Shadows
+
+- [ ] `erf`, `roundedBoxShadow`, `blurredRoundedBoxCoverage` with reference twins
+- [ ] Shadow reference vs brute-force Gaussian convolution
+- [ ] Drop-shadow instances: vertex growth, offset in the matrix, spread clamps (CSS spread)
+- [ ] Inset-shadow instances with Z parallax, signs re-derived for three's axes
+- [ ] Port `lerpStyle` with index-matched shadows and the `UIRectShadowTests` cases
+
+Exit: the shadow gallery matches Unity, with no banding at corners under small blur and no seams where corner radii differ.
+
+### M4: React bindings and 0.1.0
+
+- [ ] `<UIRectBatch>` context and `<UIRect>`, prop changes mapped to `setStyle`
+- [ ] Private-batch fallback for a `<UIRect>` outside a batch
+- [ ] Pointer events and refs through the proxy
+- [ ] R3F v9 with an async `gl` factory
+- [ ] README and live examples: card, spring hover button, shadow gallery, SphereMenu port
+- [ ] Golden-image CI for both backends; publish 0.1.0
+
+### M5: Rounded masking
+
+- [ ] Mask table uniform and `UIRectMask`
+- [ ] `roundedClipCoverage` and the masked material variant
+- [ ] `applyRoundedClip(material, mask)` for third-party NodeMaterials
+- [ ] Nested masks through the parent index, up to four deep
+
+### M6: Bevels, texture fill and 0.2.0
+
+- [ ] `bevel` node with light direction as a uniform
+- [ ] `map` variant and a video-texture demo
+- [ ] Publish 0.2.0
+
+### M7: Hardening, XR and upstream
+
+- [ ] Quest Browser pass: stereo, foveation, frame time with large blurs
+- [ ] Depth-sorted batch mode
+- [ ] Per-side border widths
+- [ ] Side-by-side demo against a uikit panel; discussion on pmndrs/uikit

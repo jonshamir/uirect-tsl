@@ -1,0 +1,64 @@
+{
+  "name": "uirect-tsl",
+  "version": "0.0.0",
+  "description": "Rounded rects with borders and shadows for three.js, as TSL nodes, an instanced batch renderer and React Three Fiber bindings",
+  "license": "MIT",
+  "author": "Jon Shamir",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jonshamir/uirect-tsl.git"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./nodes": {
+      "types": "./dist/nodes.d.ts",
+      "import": "./dist/nodes.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:gpu": "vitest run --project gpu",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "peerDependencies": {
+    "@react-three/fiber": ">=9",
+    "react": "^19",
+    "three": ">=0.185.0"
+  },
+  "peerDependenciesMeta": {
+    "@react-three/fiber": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "@vitest/browser-playwright": "^5.1.2",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.2",
+    "publint": "^0.3.25",
+    "three": "^0.187.0",
+    "tsdown": "^0.23.10",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

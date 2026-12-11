@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.superpowers/
+__screenshots__/
+.vitest-attachments/
+*.log
+.DS_Store
