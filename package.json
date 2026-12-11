@@ -1,9 +1,22 @@
 {
   "name": "uirect-tsl",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Rounded rects with borders and shadows for three.js, as TSL nodes, an instanced batch renderer and React Three Fiber bindings",
+  "keywords": [
+    "three",
+    "threejs",
+    "webgpu",
+    "tsl",
+    "ui",
+    "rounded-rect",
+    "sdf",
+    "box-shadow",
+    "react-three-fiber"
+  ],
   "license": "MIT",
   "author": "Jon Shamir",
+  "homepage": "https://github.com/jonshamir/uirect-tsl#readme",
+  "bugs": "https://github.com/jonshamir/uirect-tsl/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jonshamir/uirect-tsl.git"
@@ -39,7 +52,7 @@
     "verify": "pnpm typecheck && pnpm format:check && pnpm test && pnpm build && publint"
   },
   "peerDependencies": {
-    "@react-three/fiber": ">=9",
+    "@react-three/fiber": ">=9 || >=10.0.0-0",
     "react": "^19",
     "three": ">=0.185.0"
   },
