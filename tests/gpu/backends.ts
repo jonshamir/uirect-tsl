@@ -53,7 +53,7 @@ export function describeBackends(
   }
 }
 
-/** Renders into an RGBA float target and returns its pixels, bottom row first. */
+/** Renders into an RGBA float target and returns its pixels, bottom row first on both backends. */
 export async function renderToFloat(
   renderer: WebGPURenderer,
   scene: Object3D,
@@ -75,7 +75,43 @@ export async function renderToFloat(
   )) as Float32Array
   renderer.setRenderTarget(previous)
   target.dispose()
+  // WebGPU textures are top-row-first, WebGL's bottom-row-first. Normalise to bottom-first.
+  if ((renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) {
+    flipRows(pixels, width, height)
+  }
   return pixels
+}
+
+function flipRows(pixels: Float32Array, width: number, height: number): void {
+  const row = width * 4
+  const tmp = new Float32Array(row)
+  for (let y = 0; y < height >> 1; y++) {
+    const a = y * row
+    const b = (height - 1 - y) * row
+    tmp.set(pixels.subarray(a, a + row))
+    pixels.copyWithin(a, b, b + row)
+    pixels.set(tmp, b)
+  }
+}
+
+/**
+ * Draw calls issued by rendering `scene` into an offscreen target, counted synchronously.
+ * Rendering to the canvas adds one more: WebGPURenderer draws the scene into an
+ * intermediate target and then runs an output pass to the canvas.
+ */
+export function countDrawCalls(renderer: WebGPURenderer, scene: Object3D, camera: Camera): number {
+  const target = new RenderTarget(1, 1)
+  const previous = renderer.getRenderTarget()
+  const autoReset = renderer.info.autoReset
+  renderer.info.autoReset = false
+  renderer.info.reset()
+  renderer.setRenderTarget(target)
+  renderer.render(scene, camera)
+  const calls = renderer.info.render.drawCalls
+  renderer.setRenderTarget(previous)
+  renderer.info.autoReset = autoReset
+  target.dispose()
+  return calls
 }
 
 /** Copies the renderer's canvas onto a 2D canvas. Call in the same task as `render`. */

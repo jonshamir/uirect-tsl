@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "paths": {
+      "uirect-tsl": ["../src/core/index.ts"],
+      "uirect-tsl/nodes": ["../src/nodes/index.ts"],
+      "uirect-tsl/react": ["../src/react/index.ts"],
+      "@test-helpers/*": ["../tests/gpu/helpers/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

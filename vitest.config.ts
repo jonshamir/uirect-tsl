@@ -12,6 +12,7 @@ export default defineConfig({
         },
       },
       {
+        optimizeDeps: { include: ['three/webgpu', 'three/tsl'] },
         test: {
           name: 'gpu',
           include: ['tests/gpu/**/*.test.ts'],
@@ -20,7 +21,12 @@ export default defineConfig({
             enabled: true,
             headless: true,
             provider: playwright({
-              launchOptions: { args: ['--enable-unsafe-webgpu'] },
+              launchOptions: {
+                // Full Chromium in new headless mode: chrome-headless-shell cannot present
+                // a WebGPU canvas, which the canvas readback tests need.
+                channel: 'chromium',
+                args: ['--enable-unsafe-webgpu'],
+              },
             }),
             instances: [{ browser: 'chromium' }],
           },
