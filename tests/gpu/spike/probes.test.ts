@@ -191,7 +191,7 @@ describeBackends(
         })
         geometry.instanceCount = 1
         const material = createSpikeMaterial()
-        material.colorNode = uniformArray(values, 'vec4').element(3)
+        material.colorNode = uniformArray<'vec4'>(values, 'vec4').element(3)
         const mesh = new Mesh(geometry, material)
         mesh.frustumCulled = false
         scene.add(mesh)
