@@ -172,6 +172,10 @@ export const goldenPath = (backend: Backend, scene: string, suffix = '') =>
 const write = async (path: string, image: Image8) =>
   commands.writeFile(path, toBase64(await encodePng(image)), 'base64')
 
+/** Writes a render beside its golden as `<scene>.actual.png` (git-ignored). */
+export const writeActual = (backend: Backend, scene: string, image: Image8) =>
+  write(goldenPath(backend, scene, '.actual'), image)
+
 /**
  * Compares `image` with the stored golden for this platform and backend, within 1/255 per
  * channel. A missing golden is written; that passes locally and fails in CI, where goldens
@@ -193,7 +197,7 @@ export async function expectGolden(backend: Backend, scene: string, image: Image
   }
   expect([stored.width, stored.height], `${path} size`).toEqual([image.width, image.height])
   const { max, over } = compare8(image, stored, 1)
-  if (over > 0) await write(goldenPath(backend, scene, '.actual'), image)
+  if (over > 0) await writeActual(backend, scene, image)
   expect
     .soft({ max, over }, `${path}: ${over} channels differ by more than 1/255 (largest ${max}/255)`)
     .toEqual({ max: Math.min(max, 1), over: 0 })

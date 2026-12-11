@@ -7,7 +7,7 @@ import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
 import type { BorderAlign, UIRectStyle } from '../../src/core/style.ts'
 import { createRenderer, maxAbsDiff, renderToFloat, webgpuAvailable } from './backends.ts'
 import { pixelCamera } from './helpers/grid.ts'
-import { expectGolden, toSrgb8 } from './helpers/golden.ts'
+import { expectGolden, toSrgb8, writeActual } from './helpers/golden.ts'
 
 const S = 256
 
@@ -137,8 +137,14 @@ for (const [name, scene] of Object.entries(SCENES)) {
     const clear = images[0]!.slice(0, 4)
     const drawn = images[0]!.filter((v, i) => Math.abs(v - clear[i % 4]!) > 0.02).length
     expect(drawn).toBeGreaterThan(2000)
-    if (images.length === 2) expect(maxAbsDiff(images[0]!, images[1]!)).toBeLessThanOrEqual(1 / 255)
-    for (const [i, backend] of backends.entries())
-      await expectGolden(backend, name, toSrgb8(images[i]!, S, S))
+    const renders = backends.map((backend, i) => [backend, toSrgb8(images[i]!, S, S)] as const)
+    if (images.length === 2) {
+      const cross = maxAbsDiff(images[0]!, images[1]!)
+      // On a mismatch keep both renders (<scene>.actual.png) for the CI artifact.
+      if (cross > 1 / 255)
+        for (const [backend, image] of renders) await writeActual(backend, name, image)
+      expect.soft(cross, 'WebGPU vs WebGL2').toBeLessThanOrEqual(1 / 255)
+    }
+    for (const [backend, image] of renders) await expectGolden(backend, name, image)
   })
 }
