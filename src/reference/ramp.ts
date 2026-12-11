@@ -6,7 +6,8 @@ export const MIN_RAMP_WIDTH = 1e-6
 /**
  * Hermite ramp `t²(3 − 2t)` with `t = clamp((x − edge0) / (edge1 − edge0), 0, 1)`.
  * Unlike GLSL/WGSL `smoothstep`, it is defined for reversed edges (`edge0 > edge1`), and
- * equal edges become a step at `edge0`.
+ * equal edges become an upward step at `edge0`. Callers that
+ * build reversed edges `(e, e − w)` from a width `w` that may be 0 must guard `w`.
  */
 export function smoothRamp(edge0: number, edge1: number, x: number): number {
   let d = edge1 - edge0

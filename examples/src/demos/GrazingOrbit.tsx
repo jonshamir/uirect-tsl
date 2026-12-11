@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { makeRectMesh, type TestRect } from '@test-helpers/rects.ts'
-import { forceWebGL } from '../backend.ts'
+import { rendererProps } from '../backend.ts'
 
 /** `?polar=<degrees>` freezes the camera's elevation, for inspecting one angle. */
 const fixedPolar = new URLSearchParams(location.search).get('polar')
@@ -66,7 +66,7 @@ export function GrazingOrbit() {
   }, [])
   return (
     <Canvas
-      renderer={{ forceWebGL }}
+      renderer={rendererProps}
       camera={{ position: [0, 500, 500], fov: 45, near: 1, far: 5000 }}
       background="#2b2f36"
     >

@@ -43,4 +43,11 @@ describe('border', () => {
       expect(r[1]).toBe(0)
     }
   })
+
+  test('zero pixel width is a hard step, not an inverted band', () => {
+    expect(border(-1, 0, 2, 0)[1]).toBe(1) // inside the band
+    expect(border(-3, 0, 2, 0)[1]).toBe(0) // fill interior
+    expect(border(-1.5, 0, 2, 1)[1]).toBe(0) // outside band sits beyond the edge
+    expect(border(0.5, 0, 2, 1)[1]).toBe(1)
+  })
 })

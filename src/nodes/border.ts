@@ -8,7 +8,9 @@ const borderFn = Fn(
     const ratio = width.div(max(w, 1e-6))
     const outer = ratio.mul(w).mul(align)
     const inner = mix(w.negate(), w.negate().mul(align.oneMinus()), ratio)
-    const alpha = ratio.mul(smoothRamp(inner, inner.sub(pixelWidth), dist).oneMinus())
+    // Rises over one pixel up to the inner iso-line. Written with increasing edges so that a
+    // zero pixel width is a step in the right direction (equal edges step upward).
+    const alpha = ratio.mul(smoothRamp(inner.sub(pixelWidth), inner, dist))
     return vec2(outer, alpha)
   },
 ).setLayout({

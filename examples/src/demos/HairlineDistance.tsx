@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { makeRectMesh } from '@test-helpers/rects.ts'
-import { forceWebGL } from '../backend.ts'
+import { rendererProps } from '../backend.ts'
 
 const WIDTHS = [0.25, 0.5, 1, 2]
 
@@ -44,7 +44,7 @@ export function HairlineDistance() {
         />
       </label>
       <Canvas
-        renderer={{ forceWebGL }}
+        renderer={rendererProps}
         camera={{ fov: 50, near: 1, far: 100000 }}
         background="#3a3f47"
       >

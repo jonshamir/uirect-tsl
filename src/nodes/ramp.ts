@@ -26,7 +26,8 @@ const smoothRampFn = Fn(([edge0, edge1, x]: [FloatNode, FloatNode, FloatNode]) =
 /**
  * Hermite ramp `t²(3 − 2t)` with `t = clamp((x − edge0) / (edge1 − edge0), 0, 1)`.
  * Unlike `smoothstep`, it is defined for reversed edges (`edge0 > edge1`), and equal edges
- * become a step at `edge0`. Use it wherever Unity's HLSL passes reversed edges to smoothstep.
+ * become an upward step at `edge0`. Callers that build reversed edges `(e, e − w)` from
+ * a width `w` that may be 0 must guard `w`. Use it wherever Unity's HLSL passes reversed edges to smoothstep.
  */
 export function smoothRamp(edge0: FloatNode, edge1: FloatNode, x: FloatNode): FloatNode {
   return smoothRampFn(edge0, edge1, x) as FloatNode

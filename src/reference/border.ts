@@ -18,6 +18,8 @@ export function border(
   const ratio = width / Math.max(w, 1e-6)
   const outer = ratio * w * align
   const inner = -w + (-w * (1 - align) + w) * ratio // mix(−w, −w(1 − align), ratio)
-  const alpha = ratio * (1 - smoothRamp(inner, inner - pixelWidth, dist))
+  // Rises over one pixel up to the inner iso-line. Written with increasing edges so that a
+  // zero pixel width is a step in the right direction (equal edges step upward).
+  const alpha = ratio * smoothRamp(inner - pixelWidth, inner, dist)
   return [outer, alpha]
 }

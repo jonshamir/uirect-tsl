@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Color } from 'three/webgpu'
 import { makeRectMesh, type TestRect } from '@test-helpers/rects.ts'
-import { forceWebGL } from '../backend.ts'
+import { rendererProps } from '../backend.ts'
 
 const RADII = [0, 8, 32, 9999]
 const WIDTHS = [0, 1, 4, 12]
@@ -77,7 +77,7 @@ export function StyleGrid() {
         inside, middle, outside.
       </p>
       <Canvas
-        renderer={{ forceWebGL }}
+        renderer={rendererProps}
         orthographic
         camera={{ position: [0, 0, 10] }}
         background="#808080"

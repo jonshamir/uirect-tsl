@@ -2,9 +2,9 @@
 // beside opaque swatches at sRGB 128 (what an sRGB-space blend gives) and 188 (linear blend).
 import { useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { Color, Mesh, MeshBasicNodeMaterial, NoToneMapping, PlaneGeometry } from 'three/webgpu'
+import { Color, Mesh, MeshBasicNodeMaterial, PlaneGeometry } from 'three/webgpu'
 import { VRButton } from 'three/addons/webxr/VRButton.js'
-import { forceWebGL } from '../backend.ts'
+import { rendererProps } from '../backend.ts'
 
 function swatch(srgb: number | null, x: number): Mesh {
   const material = new MeshBasicNodeMaterial(
@@ -32,7 +32,7 @@ export function ColourCard() {
         enter the session from a WebXR-capable browser.
       </p>
       <Canvas
-        renderer={{ forceWebGL, toneMapping: NoToneMapping }}
+        renderer={rendererProps}
         camera={{ position: [0, 1.4, 0.2], rotation: [0, 0, 0], fov: 50 }}
         background="#333"
         onCreated={({ renderer }) => {

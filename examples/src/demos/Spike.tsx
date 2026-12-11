@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { makeGridScene, GRID } from '@test-helpers/grid.ts'
 import { createSpikeMaterial } from '../../../tests/gpu/spike/spikeMaterial.ts'
-import { forceWebGL } from '../backend.ts'
+import { rendererProps } from '../backend.ts'
 
 export function Spike() {
   const half = GRID.size / 2
@@ -13,7 +13,7 @@ export function Spike() {
   }, [half])
   return (
     <Canvas
-      renderer={{ forceWebGL }}
+      renderer={rendererProps}
       orthographic
       camera={{ position: [0, 0, 10], zoom: 2 }}
       background="#000"

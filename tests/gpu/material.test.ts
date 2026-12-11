@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import { Color, Group, OrthographicCamera, Scene, type Object3D } from 'three/webgpu'
 import { createUIRectMaterial } from '../../src/core/material.ts'
-import { describeBackends, maxAbsDiff, renderToFloat } from './backends.ts'
+import {
+  createRenderer,
+  describeBackends,
+  maxAbsDiff,
+  renderToFloat,
+  webgpuAvailable,
+} from './backends.ts'
 import { pixelAt, pixelCamera } from './helpers/grid.ts'
 import { makeRectMesh, type TestRect } from './helpers/rects.ts'
 
@@ -133,6 +139,76 @@ describeBackends(
     })
   },
   { width: S, height: S },
+)
+
+/**
+ * Every material feature in one frame: radii, pill, outline, each alignment, translucency,
+ * plus a row of small rects, where the SDF's medial axis lies within a pixel or two of the
+ * edge (the case where fwidth(d) made the backends disagree in M0).
+ */
+const SMALL: TestRect[] = Array.from({ length: 16 }, (_, i) => ({
+  // the M0 spike's geometry: 6×6 rects centred on 8 px cells
+  position: [4 + i * 8, 4 + (i % 2) * 8, 0] as [number, number, number],
+  size: [6, 6] as [number, number],
+  radii: [(i % 4) * 0.75, (i % 4) * 0.75, (i % 4) * 0.75, (i % 4) * 0.75] as const,
+  fill: [((i * 37) % 10) / 9, ((i * 53) % 10) / 9, ((i * 71) % 10) / 9, 1] as const,
+}))
+
+const MIXED: TestRect[] = [
+  ...SMALL,
+  {
+    position: [32, 96, 0],
+    size: [48, 40],
+    radii: [16, 4, 0, 20],
+    fill: [0.9, 0.6, 0.1, 0.8],
+    border: { width: 3, color: [0.1, 0.2, 0.9, 0.7], align: 0.5 },
+  },
+  {
+    position: [96, 96, 0],
+    size: [52, 20],
+    radii: [9999, 9999, 9999, 9999],
+    fill: [0.2, 0.7, 0.3, 1],
+  },
+  {
+    position: [32, 32, 0],
+    size: [44, 44],
+    radii: [8, 8, 8, 8],
+    fill: [0, 0, 1, 0],
+    border: { width: 1, color: [1, 1, 1, 1], align: 0 },
+  },
+  {
+    position: [96, 40, 0],
+    size: [36, 28],
+    radii: [6, 6, 6, 6],
+    fill: [0.8, 0.1, 0.4, 1],
+    border: { width: 6, color: [0.05, 0.05, 0.05, 0.6], align: 1 },
+  },
+  {
+    position: [64, 64, 0],
+    size: [30, 30],
+    radii: [15, 0, 15, 0],
+    fill: [1, 1, 1, 0.5],
+    border: { width: 0.4, color: [0, 0, 0, 1], align: 0 },
+  },
+]
+
+test.skipIf(!webgpuAvailable)(
+  'the material renders the same on WebGPU and WebGL2 (≤ 1/255)',
+  async () => {
+    const images: Float32Array[] = []
+    for (const backend of ['webgpu', 'webgl'] as const) {
+      const renderer = (await createRenderer(backend, S, S))!
+      renderer.setClearColor(new Color(0.3, 0.3, 0.3), 1)
+      images.push(
+        await renderToFloat(renderer, sceneOf(makeRectMesh(MIXED)), pixelCamera(S, S), S, S),
+      )
+      renderer.dispose()
+    }
+    // Guard against a vacuous pass: the frame must contain drawn pixels.
+    const drawn = images[0]!.filter((v, i) => i % 4 === 0 && Math.abs(v - 0.3) > 0.01).length
+    expect(drawn).toBeGreaterThan(1000)
+    expect(maxAbsDiff(images[0]!, images[1]!)).toBeLessThanOrEqual(TOL)
+  },
 )
 
 describe('createUIRectMaterial', () => {
