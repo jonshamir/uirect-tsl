@@ -29,7 +29,7 @@ export {
   type UIRectStyle,
 } from './style.ts'
 export { lerpStyle } from './lerp.ts'
-export { bevelLight, setBevelLight } from './bevelLight.ts'
+export { bevelLight, bevelLightInWorld, setBevelLight, type BevelLightSpace } from './bevelLight.ts'
 export { parseColor, type ColorInput, type RGBA } from './colorInput.ts'
 export { UIRectMask, type UIRectMaskOptions } from './UIRectMask.ts'
 export { UIRectMaskTable } from './maskTable.ts'

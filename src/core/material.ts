@@ -34,7 +34,7 @@ import { edgeCoverage } from '../nodes/ramp.ts'
 import { sdgRoundedBox } from '../nodes/sdf.ts'
 import { blurredRoundedBoxCoverage } from '../nodes/shadow.ts'
 import { bevel as bevelNode } from '../nodes/bevel.ts'
-import { bevelLight } from './bevelLight.ts'
+import { bevelLight, bevelLightInWorld } from './bevelLight.ts'
 import { RectMode } from './instanceGeometry.ts'
 import type { FloatNode, Vec2Node, Vec3Node, Vec4Node } from '../nodes/types.ts'
 import { maskCoverage } from './clip.ts'
@@ -156,6 +156,21 @@ function buildMaterial({ table, bevel, map }: BuildOptions): MeshBasicNodeMateri
   const toLocal = (i: number) => dot(eye, column(i)).div(max(dot(column(i), column(i)), 1e-30))
   const vView = varying(vec3(toLocal(0), toLocal(1), toLocal(2)), 'uirect_view') as Vec3Node
 
+  // The bevel light in the rect's frame: a world direction projected on the columns of
+  // modelWorld · instance, as the view vector is, or taken as it is when read in the rect's frame.
+  let vLight: Vec3Node | null = null
+  if (bevel) {
+    const toWorld = modelWorldMatrix.mul(matrix)
+    const worldColumn = (i: number) => columnOf(toWorld, i).xyz
+    const lightLocal = (i: number) =>
+      dot(bevelLight, worldColumn(i)).div(max(dot(worldColumn(i), worldColumn(i)), 1e-30))
+    const fromWorld = vec3(lightLocal(0), lightLocal(1), lightLocal(2))
+    vLight = varying(
+      select(bevelLightInWorld.greaterThan(0.5), fromWorld, bevelLight),
+      'uirect_light',
+    ) as Vec3Node
+  }
+
   // Fragment. Style slots arrive flat; derivatives are taken before any branch.
   const vP = varying(p, 'uirect_p') as Vec2Node
   const a0 = flat('a0') // width, height, mode, effect (border width or blur)
@@ -199,7 +214,7 @@ function buildMaterial({ table, bevel, map }: BuildOptions): MeshBasicNodeMateri
       const composite = over(fill, stroke)
       const alpha = composite.w.mul(edgeCoverage(dist, band.x as FloatNode, pwv))
       // The bevel shades the composite while it is still sRGB, as Unity does.
-      const rgb = bevel
+      const rgb = vLight
         ? bevelNode(
             composite.xyz as Vec3Node,
             vP,
@@ -209,7 +224,7 @@ function buildMaterial({ table, bevel, map }: BuildOptions): MeshBasicNodeMateri
             a4.y as FloatNode,
             a4.z as FloatNode,
             normalize(vView) as Vec3Node,
-            bevelLight as unknown as Vec3Node,
+            normalize(vLight) as Vec3Node,
           )
         : (composite.xyz as Vec3Node)
       out.assign(vec4(srgbToLinear(rgb), alpha))

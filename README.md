@@ -159,12 +159,13 @@ function Label({ material }) {
 batch.createRect({ size: [220, 60], borderRadius: 9999, bevelWidth: 8 })
 ```
 
-The light is shared by every bevel and read in each rect's own frame (+y up, +z toward the viewer), so a rotated panel's bevels turn with it. The default points up and out, `(0, 1, 1)` normalised. Change it at any time; nothing recompiles:
+The light is one direction shared by every bevel, fixed in the world, so a panel that turns catches it on different edges. The default points up and toward a camera on +z, `(0, 1, 1)` normalised. Pass `'rect'` to read it in each rect's own frame instead (+y up, +z toward the viewer), so the bevels turn with their panel, as in UIRect. Change it at any time; nothing recompiles:
 
 ```ts
 import { setBevelLight } from 'uirect-tsl'
 
-setBevelLight(0, -1, 1) // from below
+setBevelLight(0, -1, 1) // from below, in the world
+setBevelLight(0, 1, 1, 'rect') // from each rect's top
 ```
 
 Under a perspective camera the bevel parallaxes as a raised edge: the rim stays on the rect's edge and the inner plateau sits `bevelStrength × bevelWidth / 2` above it. A batch compiles its bevel variant the first time one of its drawn rects has a bevel.

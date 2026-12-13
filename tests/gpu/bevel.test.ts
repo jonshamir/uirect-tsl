@@ -3,7 +3,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { Color, OrthographicCamera, PerspectiveCamera, Scene, type Camera } from 'three/webgpu'
 import { UIRectBatch } from '../../src/core/UIRectBatch.ts'
-import { bevelLight, setBevelLight } from '../../src/core/bevelLight.ts'
+import { bevelLight, bevelLightInWorld, setBevelLight } from '../../src/core/bevelLight.ts'
 import type { UIRectStyle } from '../../src/core/style.ts'
 import {
   createRenderer,
@@ -62,7 +62,7 @@ describeBackends(
       expect(Math.abs(at(0, -18) - plain(0, -18))).toBeGreaterThan(2 / 255)
     })
 
-    test('the light, read in the rect frame, swaps top and bottom when its y flips', async () => {
+    test('the light swaps top and bottom when its y flips', async () => {
       const { root, batch } = scene(PILL)
       const a = reader(await render(root))
       const material = batch.material
@@ -72,6 +72,30 @@ describeBackends(
       expect(Math.abs(a(0, 17) - a(0, -18))).toBeGreaterThan(2 / 255)
       expect(b(0, 17)).toBeCloseTo(a(0, -18), 2)
       expect(b(0, -18)).toBeCloseTo(a(0, 17), 2)
+    })
+
+    test('a world light stays put as the rect turns; a rect light turns with it', async () => {
+      const upright = reader(await render(scene(PILL).root))
+      const turned = scene(PILL)
+      turned.rects[0]!.rotation.z = Math.PI
+      const world = reader(await render(turned.root))
+      // The pill is symmetric, so turned half a turn it looks the same if the light stays put.
+      expect(world(0, 17)).toBeCloseTo(upright(0, 17), 2)
+      expect(world(0, -18)).toBeCloseTo(upright(0, -18), 2)
+      setBevelLight(0, 1, 1, 'rect')
+      const rect = reader(await render(turned.root))
+      expect(rect(0, 17)).toBeCloseTo(upright(0, -18), 2)
+      expect(rect(0, -18)).toBeCloseTo(upright(0, 17), 2)
+    })
+
+    test("a world light is read through the batch's own transform", async () => {
+      const upright = reader(await render(scene(PILL).root))
+      const turned = scene(PILL)
+      turned.batch.rotation.z = Math.PI // the rect, relative to its batch, is still upright
+      turned.rects[0]!.rotation.z = Math.PI
+      const at = reader(await render(turned.root))
+      expect(at(0, 17)).toBeCloseTo(upright(0, 17), 2)
+      expect(at(0, -18)).toBeCloseTo(upright(0, -18), 2)
     })
 
     test('a rect with no width or no strength draws as if unbevelled, in a bevelled batch', async () => {
@@ -128,9 +152,14 @@ test('beveled scene agrees across backends within 1/255', async () => {
   expect(maxAbsDiff(images[0]!, images[1]!)).toBeLessThanOrEqual(1 / 255)
 })
 
-test('setBevelLight normalises and ignores a zero vector', () => {
-  setBevelLight(0, 2, 0)
+test('setBevelLight normalises, ignores a zero vector and defaults to world space', () => {
+  setBevelLight(0, 2, 0, 'rect')
   expect(bevelLight.value.toArray()).toEqual([0, 1, 0])
+  expect(bevelLightInWorld.value).toBe(0)
   setBevelLight(0, 0, 0)
   expect(bevelLight.value.toArray()).toEqual([0, 1, 0])
+  expect(bevelLightInWorld.value).toBe(0)
+  setBevelLight(0, 0, 3)
+  expect(bevelLight.value.toArray()).toEqual([0, 0, 1])
+  expect(bevelLightInWorld.value).toBe(1)
 })
