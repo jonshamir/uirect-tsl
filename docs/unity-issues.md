@@ -15,6 +15,10 @@ Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line num
 | 7   | Negative spread unsupported                          | Feature gap            | M3 review   |
 | 8   | Spread grows half as much as CSS                     | Design note            | M0 planning |
 | 9   | `pow(2.2)` instead of the exact sRGB transfer        | Low                    | M0 planning |
+| 10  | Nested masks: only the nearest one clips             | Feature gap            | M5          |
+| 11  | `fwidth` in `roundedClipCoverage`                    | Medium                 | M5          |
+| 12  | Bevel parallax scales with rect size, anisotropic    | Medium                 | M6          |
+| 13  | Bevel's unlit edge brightens more (to check)         | Design note            | M6          |
 
 ## 1. Coloured shadows skip the gamma-to-linear conversion
 
