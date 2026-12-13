@@ -22,7 +22,7 @@ Every demo runs on `WebGPURenderer`. Add `?webgl` to the URL (before the `#`) to
 | `#/masking`     | A rotated panel clips a scrolling list inside its border; each card clips its circle, and a text mesh clips through `useRoundedClip`. Drag or scroll; `?orbit` for perspective.               |
 | `#/bevels`      | Five nested beveled pills after UIRect's `bevels.gif`, rocking. Compare side by side with the GIF; `?orbit` shows the bevel parallax.                                                         |
 | `#/video`       | `clip.webm` on a bordered, beveled card, and on thumbnails clipped by a scrolling strip: bevel, map and mask together.                                                                        |
-| `#/unity/Comp3` | UIRect's Unity demo scenes, one per entry in the picker, seen from each scene's camera. Compare with the scene open in Unity; `?orbit` swings the camera.                                     |
+| `#/unity/Comp3` | UIRect's Unity demo scenes, one per entry in the picker, seen from each scene's camera. Compare with the scene open in Unity; `?orbit` adds drag-to-orbit.                                    |
 
 Every demo except `#/spike` (the M0 spike material) draws through `UIRectBatch`.
 

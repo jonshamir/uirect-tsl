@@ -1,7 +1,7 @@
 // Shadow gallery: drop shadows (blur × spread, mixed radii, a thin bar, small blur under a large
 // radius) and inset shadows (spread, offset, depth). Orthographic by default, for comparison
-// with the equivalent UIRect scene in Unity; `?orbit` switches to an orbiting perspective
-// camera, where the inset shadows with a depth offset show their parallax.
+// with the equivalent UIRect scene in Unity; `?orbit` switches to a perspective camera you
+// can drag around, where the inset shadows with a depth offset show their parallax.
 import { Canvas, useFrame } from '@react-three/fiber'
 import type { ShadowStyle, UIRectStyle } from 'uirect-tsl'
 import { UIRect, UIRectBatch } from 'uirect-tsl/react'

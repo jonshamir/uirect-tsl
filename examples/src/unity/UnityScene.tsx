@@ -1,6 +1,6 @@
 // UIRect's Unity demo scenes (Assets/Scenes/*.unity), converted by scripts/unity-scenes.ts and
 // drawn here from JSON: one world-space canvas per scene, seen from the scene's own camera.
-// Pick a scene from the list, or open #/unity/<Scene>. `?orbit` swings the camera.
+// Pick a scene from the list, or open #/unity/<Scene>. `?orbit` adds drag-to-orbit.
 import {
   createContext,
   useContext,
