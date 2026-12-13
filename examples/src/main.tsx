@@ -13,6 +13,7 @@ import { SphereMenu } from './demos/SphereMenu.tsx'
 import { Masking } from './demos/Masking.tsx'
 import { Bevels } from './demos/Bevels.tsx'
 import { Video } from './demos/Video.tsx'
+import { UnityScene } from './unity/UnityScene.tsx'
 import { forceWebGL } from './backend.ts'
 
 const demos: Record<string, { title: string; component: ComponentType }> = {
@@ -29,10 +30,12 @@ const demos: Record<string, { title: string; component: ComponentType }> = {
   masking: { title: 'Masking', component: Masking },
   bevels: { title: 'Bevels', component: Bevels },
   video: { title: 'Video', component: Video },
+  unity: { title: 'Unity scenes', component: UnityScene },
 }
 
+/** The demo is the first path segment: `#/unity/Comp3` is the `unity` demo. */
 function route(): string {
-  return location.hash.replace(/^#\/?/, '') || 'spike'
+  return location.hash.replace(/^#\/?/, '').split('/')[0] || 'spike'
 }
 
 function App() {

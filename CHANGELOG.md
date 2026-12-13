@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Examples
+
+- `#/unity/<Scene>`: UIRect's 22 Unity demo scenes (Comp1–11, Grid0–6, 3DGrid1, Anim1, GridTransition, LineupFeatures), drawn from JSON that `examples/scripts/unity-scenes.ts` converts from the `.unity` files. It re-runs Unity's GridLayoutGroup and HorizontalLayoutGroup, converts to three's axes, and carries over masks, bevels, shadows, TextMeshPro text, Comp4's `Rotato` wobble and Anim1's Timeline. Comp8's backdrop blur, which UIRect no longer has, is left out.
+
 ## 0.2.0
 
 ### Bevels

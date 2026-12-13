@@ -1,3 +1,4 @@
 dist
 pnpm-lock.yaml
 docs/spec.md
+examples/src/unity/scenes/*.json

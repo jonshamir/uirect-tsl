@@ -218,6 +218,7 @@ Run `pnpm --filter examples dev`, then open:
 - `#/grid`: the style grid.
 - `#/bevels`: nested beveled pills; `?orbit` shows the parallax.
 - `#/video`: a video texture with a border, a bevel and a mask.
+- `#/unity/<Scene>`: UIRect's Unity demo scenes, converted from the `.unity` files.
 - `#/bench`: 10,000 rects.
 
 Add `?webgl` to use the WebGL2 backend. See [examples/README.md](examples/README.md).

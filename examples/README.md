@@ -22,8 +22,19 @@ Every demo runs on `WebGPURenderer`. Add `?webgl` to the URL (before the `#`) to
 | `#/masking`     | A rotated panel clips a scrolling list inside its border; each card clips its circle, and a text mesh clips through `useRoundedClip`. Drag or scroll; `?orbit` for perspective.               |
 | `#/bevels`      | Five nested beveled pills after UIRect's `bevels.gif`, rocking. Compare side by side with the GIF; `?orbit` shows the bevel parallax.                                                         |
 | `#/video`       | `clip.webm` on a bordered, beveled card, and on thumbnails clipped by a scrolling strip: bevel, map and mask together.                                                                        |
+| `#/unity/Comp3` | UIRect's Unity demo scenes, one per entry in the picker, seen from each scene's camera. Compare with the scene open in Unity; `?orbit` swings the camera.                                     |
 
 Every demo except `#/spike` (the M0 spike material) draws through `UIRectBatch`.
+
+### Unity scenes
+
+`src/unity/scenes/*.json` are generated from UIRect's `Assets/Scenes/*.unity`. Re-run the converter after changing a scene:
+
+```sh
+node examples/scripts/unity-scenes.ts /path/to/UIRect
+```
+
+It prints each scene's rect count, and anything it could not port. Driven RectTransforms are saved zeroed in Unity scenes, so the converter re-runs GridLayoutGroup and HorizontalLayoutGroup (`src/unity/layout.ts`, tested in `tests/unit/unity-scenes.test.ts`). Test.cs, a play-mode restyle loop left on most rects, is ignored. A subtree with more than 16 masks (Grid2, Grid6) is split across extra batches, since a batch holds 16.
 
 `examples/public/clip.webm` is generated (a Mandelbrot zoom, no third-party footage):
 
