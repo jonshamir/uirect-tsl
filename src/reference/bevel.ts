@@ -116,9 +116,13 @@ export function bevel(
   const l = Math.hypot(gx, gy, 1)
   const n: Vec3 = [gx / l, gy / l, 1 / l]
   const nl = dot(n, light)
-  const r: Vec3 = [light[0] - 2 * nl * n[0], light[1] - 2 * nl * n[1], light[2] - 2 * nl * n[2]]
-  // Unity's view vector lives in its own frame (+z away from the viewer): mirror z.
-  const specular = Math.pow(Math.max(view[0] * r[0] + view[1] * r[1] - view[2] * r[2], 0), 10)
+  // Phong: the light's mirror direction about n, against the eye. A view from behind sees the
+  // front mirrored, as the parallax does.
+  const r: Vec3 = [2 * nl * n[0] - light[0], 2 * nl * n[1] - light[1], 2 * nl * n[2] - light[2]]
+  const specular = Math.pow(
+    Math.max(view[0] * r[0] + view[1] * r[1] + Math.abs(view[2]) * r[2], 0),
+    10,
+  )
   let s = nl - light[2]
   s = s < 0 ? s * 0.6 : s
   s = Math.abs(s) * 0.1 + 0.5 + specular * 0.2 * fade

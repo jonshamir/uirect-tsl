@@ -20,6 +20,7 @@ Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line num
 | 12  | Bevel parallax scales with rect size, anisotropic     | Medium                 | M6          |
 | 13  | Bevel's unlit edge brightens more (to check)          | Design note            | M6          |
 | 14  | Bevel parallax slides the rim; depth ignores strength | Medium                 | Post-0.2    |
+| 15  | Bevel highlight moves against the view                | Medium                 | Post-0.2    |
 
 ## 1. Coloured shadows skip the gamma-to-linear conversion
 
@@ -160,3 +161,13 @@ Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line num
 **uirect-tsl:** intersects the view ray with the height field the normal implies, `h = strength · width · (x − x³ + x⁴/2)` with `x` the depth into the band over its width. That is an 8-step linear search plus 3 false-position steps, with no derivatives. The rim stays on the edge, the plateau shifts by its true height, and the far rim foreshortens and then hides. See `docs/renderer-notes.md`, "Bevel parallax". Head-on, it is identical to Unity.
 
 **Fix:** port the same search (`bevelParallax` in `src/reference/bevel.ts` is a readable CPU version) in place of `parallaxMapping`, working in local position rather than UV, which also fixes #12.
+
+## 15. The bevel's highlight moves the wrong way as the view changes
+
+**Where:** `UIRect.shader`, the bevel block: `specular = pow(max(dot(viewDir, reflect(lightDir, normal)), 0), 10)`.
+
+**What a user sees:** `reflect(lightDir, normal)` treats the direction toward the light as the incoming ray. That returns the negated mirror direction, which points into the surface. Dotted with `viewDir`, whose z is also flipped in Unity's frame, the two sign errors cancel in z only. The x and y parts of the view enter mirrored. Head-on the highlight is right. Off-axis it sits on the wrong rim and moves against the camera. For a top edge lit from above, the eye 40° above should see the strongest glint (0.92) but sees the weakest (0.55); 40° below gets the reverse.
+
+**uirect-tsl:** uses the true mirror direction, `reflect(−L, n)`, against the vertex-to-eye vector. A view from behind sees the front mirrored. It is identical to Unity head-on from the front.
+
+**Fix:** `reflect(-lightDir, normal)` dotted with the direction toward the camera in the same frame as the normal and the light (Unity's `viewDir` with z negated).

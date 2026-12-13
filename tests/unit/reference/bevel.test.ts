@@ -69,13 +69,16 @@ const close = (a: Vec3, b: Vec3, tol = 1e-4) =>
   a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThanOrEqual(tol))
 
 describe('bevel twin', () => {
-  test("equals Unity's bevel head-on (no parallax in either), from the front and behind", () => {
+  const HALF: Vec2 = [50, 20]
+  const SQUARE: Vec4 = [0, 0, 0, 0]
+
+  test("equals Unity's bevel head-on from the front (no parallax in either)", () => {
     const rnd = random(7)
     const half: Vec2 = [100, 100]
     const radii: Vec4 = [24, 24, 24, 24]
     for (let i = 0; i < 200; i++) {
       const p: Vec2 = [(rnd() * 2 - 1) * 108, (rnd() * 2 - 1) * 108]
-      const view: Vec3 = [0, 0, i % 4 === 0 ? -1 : 1]
+      const view: Vec3 = [0, 0, 1]
       const width = 1 + rnd() * 19
       const strength = rnd() * 2
       const color: Vec3 = [rnd(), rnd(), rnd()]
@@ -96,6 +99,30 @@ describe('bevel twin', () => {
     }
   })
 
+  test("the highlight peaks where the eye sits on the light's mirror direction", () => {
+    // Top rim of a 100 × 40 box: with the eye above, the rim stays put, its normal is
+    // (0, 1, 1) / √2 and the light (0, 1, 1) / √2 mirrors onto itself, so the peak is at 45°.
+    const grey: Vec3 = [0.5, 0.5, 0.5]
+    const at = (deg: number) => {
+      const a = (deg * Math.PI) / 180
+      return bevel(grey, [0, 20], HALF, SQUARE, 0, 8, 1, [0, Math.sin(a), Math.cos(a)], LIGHT)[0]
+    }
+    const angles = Array.from({ length: 17 }, (_, i) => i * 5)
+    const peak = angles.reduce((best, a) => (at(a) > at(best) ? a : best), 0)
+    expect(peak).toBe(45)
+    expect(at(45) - at(0)).toBeGreaterThan(0.05)
+  })
+
+  test('a view from behind shades as its mirror from the front', () => {
+    const rnd = random(5)
+    for (let i = 0; i < 200; i++) {
+      const v = normalize([rnd() * 2 - 1, rnd() * 2 - 1, 0.2 + rnd()])
+      const p: Vec2 = [(rnd() * 2 - 1) * 50, (rnd() * 2 - 1) * 20]
+      const args = [[0.4, 0.5, 0.6], p, HALF, [12, 6, 12, 3], 0, 8, 1.2] as const
+      close(bevel(...args, [v[0], v[1], -v[2]], LIGHT), bevel(...args, v, LIGHT), 1e-12)
+    }
+  })
+
   test("the height's slope is the shading normal's, strength × the fade ramp", () => {
     const [w, s, e] = [8, 1.5, 1e-4]
     expect(bevelHeight(0, w, s)).toBe(0)
@@ -108,8 +135,6 @@ describe('bevel twin', () => {
     }
   })
 
-  const HALF: Vec2 = [50, 20]
-  const SQUARE: Vec4 = [0, 0, 0, 0]
   const tanOf = (v: Vec3): Vec2 => [v[0] / Math.abs(v[2]), v[1] / Math.abs(v[2])]
 
   test('the plateau shifts by its height, strength × width / 2, on any rect size', () => {

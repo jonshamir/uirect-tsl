@@ -180,9 +180,10 @@ const bevelFn = Fn(
     const fade = smoothRamp(outer.sub(width), outer, sdg.x as FloatNode)
     const n = normalize(vec3(sdg.yz.mul(strength.mul(fade)), 1)) as Vec3Node
     const nl = dot(n, light)
-    // Unity's view vector lives in its own frame (+z away from the viewer): mirror z.
-    const unityView = vec3(view.xy, view.z.negate())
-    const specular = pow(max(dot(unityView, reflect(light, n)), 0), 10)
+    // Phong: the light's mirror direction about n (reflect takes the incident ray, −light),
+    // against the eye. A view from behind sees the front mirrored, as the parallax does.
+    const eye = vec3(view.xy, abs(view.z))
+    const specular = pow(max(dot(eye, reflect(light.negate(), n)), 0), 10)
     const s0 = nl.sub(light.z)
     const s1 = select(s0.lessThan(0), s0.mul(0.6), s0)
     const s = abs(s1).mul(0.1).add(0.5).add(specular.mul(0.2).mul(fade))
