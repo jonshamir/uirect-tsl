@@ -109,7 +109,7 @@ What M3 changed for later milestones:
 
 - [x] `bevel` node with light direction as a uniform
 - [x] `map` variant and a video-texture demo
-- [ ] Publish 0.2.0
+- [x] Publish 0.2.0
 
 ### M7: Hardening, XR and upstream
 
