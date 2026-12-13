@@ -100,3 +100,22 @@ An inset shadow with a depth offset `oz` is a box in the plane `z = oz` of the r
 Let `V` be the vector from the fragment toward the eye, in rect-local units. The ray from the eye through surface point `p` reaches `z = oz` at `p + V.xy · oz / V.z`. Coverage is therefore sampled at `p − offset.xy − parallax`, with `parallax = −V.xy / V.z · oz`. This is Unity's formula, because both `V.z` and `oz` change sign between the two conventions. `V.z` is pushed off zero on its own side (±1e-4), so an edge-on view stays finite and a view from behind mirrors the parallax.
 
 `V` is computed in the vertex stage. In view space it is `−position` for a perspective camera and `+z` for an orthographic one: `P[3][3]` is 1 for orthographic and 0 for perspective, and the two are mixed on it. It is brought into the rect's frame by projecting on the columns `Cᵢ` of `modelView · instance`, as `V·Cᵢ / Cᵢ·Cᵢ`. That needs no inverse and is exact for rotation and scale; shear is ignored. Unity uses the camera position in both cases, so in an orthographic view the parallax grows with the rect's distance from the camera axis; here it does not.
+
+### Bevel parallax
+
+The bevel is shaded as a raised height field whose slope is the shading normal's: `strength × smoothRamp`, steepest at the rim and flat where the band meets the plateau. With `u = outer − d` the depth inside the outer edge and `x = clamp(u / width, 0, 1)`, the slope is `strength · (1 − x)²(1 + 2x)`, which integrates to
+
+```
+h(u) = strength · width · (x − x³ + x⁴/2)
+```
+
+That is 0 at the rim and outside, and `H = strength · width / 2` on the plateau. Lighting and parallax therefore describe one surface, and a stronger bevel is also a deeper one.
+
+The ray toward the eye from base-plane point `p` is at height `z` over `q(z) = p + V.xy · z / |V.z|`, with `|V.z|` held at 1e-4 or more. Using `|V.z|` means a view from behind sees the front mirrored. `bevelParallax` returns the first point, seen from the eye, where the ray is under the surface (`h(q(z)) ≥ z`):
+
+1. A linear search walks from `z = H` down to `0` in 8 steps. The last step always hits, because `h(p) ≥ 0`.
+2. Three false-position steps refine the bracket between the last miss and the first hit, and a final interpolation without a further evaluation gives `z*`.
+
+A plateau fragment hits on the first step and shifts by exactly `V.xy / V.z · H`. On the side facing the eye, the rim's ray rises outward through `h = 0`, so the rim stays on the silhouette. On the far side the band foreshortens, and where `strength · slope · tanθ > 1` the rim is hidden behind the plateau. Distances only (no derivatives) are taken, so the search runs inside the fill branch. It costs about 11 SDF evaluations per bevelled fill fragment, in the bevel material variant only.
+
+Unity offsets the whole band by one UV shift, `0.0005 × bevelWidth`, so its rim slides against the alpha edge and its depth ignores the strength (see [unity-issues.md](unity-issues.md) #12 and #14). Head-on, the two are identical, and the reference test checks that.

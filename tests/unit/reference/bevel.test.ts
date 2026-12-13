@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { BEVEL_DEPTH, bevel, bevelParallax } from '../../../src/reference/bevel.ts'
+import { bevel, bevelHeight, bevelParallax } from '../../../src/reference/bevel.ts'
+import { smoothRamp } from '../../../src/reference/ramp.ts'
 import { sdgRoundedBox, type Vec2, type Vec3, type Vec4 } from '../../../src/reference/sdf.ts'
 
 /** Seeded PRNG (mulberry32) so the samples are the same on every run. */
@@ -68,13 +69,13 @@ const close = (a: Vec3, b: Vec3, tol = 1e-4) =>
   a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThanOrEqual(tol))
 
 describe('bevel twin', () => {
-  test("equals Unity's bevel on a 200 × 200 rect, with the view mirrored to Unity's frame", () => {
+  test("equals Unity's bevel head-on (no parallax in either), from the front and behind", () => {
     const rnd = random(7)
     const half: Vec2 = [100, 100]
     const radii: Vec4 = [24, 24, 24, 24]
     for (let i = 0; i < 200; i++) {
       const p: Vec2 = [(rnd() * 2 - 1) * 108, (rnd() * 2 - 1) * 108]
-      const view = normalize([rnd() * 2 - 1, rnd() * 2 - 1, 0.2 + rnd() * 0.8])
+      const view: Vec3 = [0, 0, i % 4 === 0 ? -1 : 1]
       const width = 1 + rnd() * 19
       const strength = rnd() * 2
       const color: Vec3 = [rnd(), rnd(), rnd()]
@@ -95,14 +96,73 @@ describe('bevel twin', () => {
     }
   })
 
-  test('the parallax shift is BEVEL_DEPTH × width in local units, whatever the rect size', () => {
-    expect(BEVEL_DEPTH).toBe(0.2)
-    const view = normalize([-1, 0.5, 1])
-    for (const x of [50, 200]) {
-      const [qx, qy] = bevelParallax([x, 0], view, 10)
-      expect(qx).toBeCloseTo(x - 2, 6) // 0.2 × 10 × view.x / view.z
-      expect(qy).toBeCloseTo(1, 6)
+  test("the height's slope is the shading normal's, strength × the fade ramp", () => {
+    const [w, s, e] = [8, 1.5, 1e-4]
+    expect(bevelHeight(0, w, s)).toBe(0)
+    expect(bevelHeight(-3, w, s)).toBe(0)
+    expect(bevelHeight(w, w, s)).toBeCloseTo((s * w) / 2, 12)
+    expect(bevelHeight(3 * w, w, s)).toBeCloseTo((s * w) / 2, 12)
+    for (let u = 0.25; u < w; u += 0.5) {
+      const slope = (bevelHeight(u + e, w, s) - bevelHeight(u - e, w, s)) / (2 * e)
+      expect(slope).toBeCloseTo(s * smoothRamp(-w, 0, -u), 6)
     }
+  })
+
+  const HALF: Vec2 = [50, 20]
+  const SQUARE: Vec4 = [0, 0, 0, 0]
+  const tanOf = (v: Vec3): Vec2 => [v[0] / Math.abs(v[2]), v[1] / Math.abs(v[2])]
+
+  test('the plateau shifts by its height, strength × width / 2, on any rect size', () => {
+    const view = normalize([0.3, -0.2, 1])
+    const [tx, ty] = tanOf(view)
+    for (const half of [HALF, [400, 300] as Vec2]) {
+      const [qx, qy] = bevelParallax([3, -2], view, half, [10, 10, 10, 10], 0, 8, 1.5)
+      expect(qx).toBeCloseTo(3 + tx * 6, 9)
+      expect(qy).toBeCloseTo(-2 + ty * 6, 9)
+    }
+  })
+
+  test('the rim stays on the edge where the slope faces the eye', () => {
+    for (const view of [normalize([0.5, 0, 1]), normalize([2, 0.3, 1]), normalize([1, 0, -1])])
+      for (const outer of [0, 2]) {
+        const p: Vec2 = [50 + outer, 0]
+        const [qx, qy] = bevelParallax(p, view, HALF, SQUARE, outer, 8, 1)
+        expect(qx).toBeCloseTo(p[0], 9)
+        expect(qy).toBeCloseTo(p[1], 9)
+      }
+  })
+
+  test('the shaded point lies on the height field, where the view ray meets it', () => {
+    const rnd = random(3)
+    for (let i = 0; i < 2000; i++) {
+      const view = normalize([rnd() * 2 - 1, rnd() * 2 - 1, 0.5 + rnd()])
+      const [tx, ty] = tanOf(view)
+      const width = 1 + rnd() * 15
+      const strength = rnd() * 2
+      const r = rnd() * 20
+      const radii: Vec4 = [r, r * 0.5, r, r * 0.25]
+      const p: Vec2 = [(rnd() * 2 - 1) * 50, (rnd() * 2 - 1) * 20]
+      const [qx, qy] = bevelParallax(p, view, HALF, radii, 0, width, strength)
+      const z = Math.abs(tx) > Math.abs(ty) ? (qx - p[0]) / tx : (qy - p[1]) / ty
+      expect(qx - p[0]).toBeCloseTo(tx * z, 9)
+      expect(qy - p[1]).toBeCloseTo(ty * z, 9)
+      const h = bevelHeight(-sdgRoundedBox([qx, qy], HALF, radii)[0], width, strength)
+      expect(Math.abs(h - z)).toBeLessThanOrEqual(1e-3 * Math.max(strength * width, 1))
+    }
+  })
+
+  test('the band widens on the side facing the eye and narrows on the far side', () => {
+    const view = normalize([0.5, 0, 1]) // eye to the right: the right rim faces it
+    const shaded = (x: number) => {
+      const q = bevelParallax([x, 0], view, HALF, SQUARE, 0, 8, 1)
+      return sdgRoundedBox(q, HALF, SQUARE)[0] > -8 // inside the band, not on the plateau
+    }
+    let right = 0
+    let left = 0
+    for (let x = -50; x <= 50; x += 0.01) if (shaded(x)) x > 0 ? right++ : left++
+    // Plateau edge at height 4 seen through tan 0.5: 8 + 2 on the near side, 8 − 2 on the far.
+    expect(right / 100).toBeCloseTo(10, 1)
+    expect(left / 100).toBeCloseTo(6, 1)
   })
 
   test('the light sets which edge is which: flipping its y swaps the top and bottom edges', () => {

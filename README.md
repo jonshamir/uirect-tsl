@@ -167,7 +167,7 @@ import { setBevelLight } from 'uirect-tsl'
 setBevelLight(0, -1, 1) // from below
 ```
 
-Under a perspective camera the bevel parallaxes, as if the band were 0.2 × `bevelWidth` deep. A batch compiles its bevel variant the first time one of its drawn rects has a bevel.
+Under a perspective camera the bevel parallaxes as a raised edge: the rim stays on the rect's edge and the inner plateau sits `bevelStrength × bevelWidth / 2` above it. A batch compiles its bevel variant the first time one of its drawn rects has a bevel.
 
 ## Textures
 

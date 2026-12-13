@@ -2,20 +2,85 @@
 import { smoothRamp } from './ramp.ts'
 import { sdgRoundedBox, type Vec2, type Vec3, type Vec4 } from './sdf.ts'
 
+/** Linear-search steps from the plateau down to the base plane. */
+export const BEVEL_SEARCH_STEPS = 8
+/** False-position steps refining the bracket the linear search finds. */
+export const BEVEL_REFINE_STEPS = 3
+
 /**
- * Parallax depth of the bevel, in local units per unit of `bevelWidth`. Unity offsets by
- * `0.0005 × bevelWidth` in UV units, which grows with the rect; 0.2 matches it on a 200 × 200
- * rect and stays the same on any size.
+ * Height of the bevel at depth `u` inside its outer edge (`u = outer − d`): the integral of
+ * the shading normal's slope, `strength × smoothRamp`, so lighting and parallax describe one
+ * surface. 0 at the rim and outside, `strength × width / 2` on the plateau.
  */
-export const BEVEL_DEPTH = 0.2
+export function bevelHeight(u: number, width: number, strength: number): number {
+  const w = Math.max(width, 1e-6)
+  const x = Math.min(Math.max(u / w, 0), 1)
+  return strength * w * (x - x * x * x + 0.5 * x * x * x * x)
+}
 
-/** Pushes `z` off zero on its own side, as the inset shadow's parallax does. */
-const zSafe = (z: number) => (z >= 0 ? Math.max(z, 1e-4) : Math.min(z, -1e-4))
+/**
+ * The point the bevel shades at `p`, seen along `view` (unit, rect frame, toward the eye):
+ * where the view ray first meets the bevel's height field ({@link bevelHeight}). The rim stays
+ * on the edge, the plateau shifts by its height and the far rim foreshortens or hides. A view
+ * from behind mirrors the front.
+ */
+export function bevelParallax(
+  p: Vec2,
+  view: Vec3,
+  half: Vec2,
+  radii: Vec4,
+  outer: number,
+  width: number,
+  strength: number,
+): Vec2 {
+  const H = 0.5 * strength * Math.max(width, 1e-6)
+  const vz = Math.max(Math.abs(view[2]), 1e-4)
+  const tx = view[0] / vz
+  const ty = view[1] / vz
+  // Signed gap between the surface and the ray at height z: ≥ 0 once the ray is under it.
+  const gap = (z: number) =>
+    bevelHeight(
+      outer - sdgRoundedBox([p[0] + tx * z, p[1] + ty * z], half, radii)[0],
+      width,
+      strength,
+    ) - z
 
-/** The point the bevel shades at `p`, seen along `view` (unit, rect frame, toward the eye). */
-export function bevelParallax(p: Vec2, view: Vec3, width: number): Vec2 {
-  const k = (BEVEL_DEPTH * width) / zSafe(view[2])
-  return [p[0] + view[0] * k, p[1] + view[1] * k]
+  let found = false
+  let zHit = 0
+  let fHit = 0
+  let zMiss = H
+  let fMiss = 0
+  for (let i = 0; i <= BEVEL_SEARCH_STEPS; i++) {
+    const z = H * (1 - i / BEVEL_SEARCH_STEPS)
+    const f = gap(z)
+    const hit: boolean = !found && f >= 0
+    if (hit) {
+      zHit = z
+      fHit = f
+    } else if (!found) {
+      zMiss = z
+      fMiss = f
+    }
+    found ||= hit
+  }
+  // A hit on the first step has no miss above it: fMiss = 0 there and the bracket is empty.
+  const secant = () => {
+    const denom = fHit - fMiss
+    return denom > 1e-12 ? zHit - (fHit * (zHit - zMiss)) / denom : zHit
+  }
+  for (let k = 0; k < BEVEL_REFINE_STEPS; k++) {
+    const z = secant()
+    const f = gap(z)
+    if (f >= 0) {
+      zHit = z
+      fHit = f
+    } else {
+      zMiss = z
+      fMiss = f
+    }
+  }
+  const z = secant()
+  return [p[0] + tx * z, p[1] + ty * z]
 }
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -24,8 +89,9 @@ const saturate = (v: number) => Math.min(Math.max(v, 0), 1)
 /**
  * UIRect's bevel, in three's frame (+z toward the viewer). Shades the sRGB colour `color` of a
  * fill at local `p`: an SDF-gradient normal faded in over `width` inside the outer edge `outer`,
- * lit by `light` (rect frame) with Unity's diffuse and specular terms. `view` is the unit
- * vertex-to-eye vector in the rect's frame. With no width or no strength, returns `color`.
+ * lit by `light` (rect frame) with Unity's diffuse and specular terms, at the point where the
+ * view ray meets the bevel's height field. `view` is the unit vertex-to-eye vector in the
+ * rect's frame. With no width or no strength, returns `color`.
  */
 export function bevel(
   color: Vec3,
@@ -39,7 +105,11 @@ export function bevel(
   light: Vec3,
 ): Vec3 {
   if (!(width > 0 && strength > 0)) return color
-  const sdg = sdgRoundedBox(bevelParallax(p, view, width), half, radii)
+  const sdg = sdgRoundedBox(
+    bevelParallax(p, view, half, radii, outer, width, strength),
+    half,
+    radii,
+  )
   const fade = smoothRamp(outer - width, outer, sdg[0])
   const gx = sdg[1] * strength * fade
   const gy = sdg[2] * strength * fade

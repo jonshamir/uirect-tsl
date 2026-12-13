@@ -4,21 +4,22 @@ A running list of problems found in the Unity implementation (`com.jonshamir.uir
 
 Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line numbers are as of the port's reference copy.
 
-| #   | Issue                                                | Severity               | Found in    |
-| --- | ---------------------------------------------------- | ---------------------- | ----------- |
-| 1   | Coloured shadows skip the gamma-to-linear conversion | High (linear projects) | M3 review   |
-| 2   | `fwidth(dist)` doubles on the medial axis            | Medium                 | M0          |
-| 3   | `smoothstep` with reversed or equal edges            | Medium (portability)   | M1          |
-| 4   | Inset depth parallax under orthographic cameras      | Medium                 | M3          |
-| 5   | Four-stratum shadow quadrature error                 | Low                    | M3          |
-| 6   | Zero-blur spread rings are thinner than CSS          | Low                    | M3 review   |
-| 7   | Negative spread unsupported                          | Feature gap            | M3 review   |
-| 8   | Spread grows half as much as CSS                     | Design note            | M0 planning |
-| 9   | `pow(2.2)` instead of the exact sRGB transfer        | Low                    | M0 planning |
-| 10  | Nested masks: only the nearest one clips             | Feature gap            | M5          |
-| 11  | `fwidth` in `roundedClipCoverage`                    | Medium                 | M5          |
-| 12  | Bevel parallax scales with rect size, anisotropic    | Medium                 | M6          |
-| 13  | Bevel's unlit edge brightens more (to check)         | Design note            | M6          |
+| #   | Issue                                                 | Severity               | Found in    |
+| --- | ----------------------------------------------------- | ---------------------- | ----------- |
+| 1   | Coloured shadows skip the gamma-to-linear conversion  | High (linear projects) | M3 review   |
+| 2   | `fwidth(dist)` doubles on the medial axis             | Medium                 | M0          |
+| 3   | `smoothstep` with reversed or equal edges             | Medium (portability)   | M1          |
+| 4   | Inset depth parallax under orthographic cameras       | Medium                 | M3          |
+| 5   | Four-stratum shadow quadrature error                  | Low                    | M3          |
+| 6   | Zero-blur spread rings are thinner than CSS           | Low                    | M3 review   |
+| 7   | Negative spread unsupported                           | Feature gap            | M3 review   |
+| 8   | Spread grows half as much as CSS                      | Design note            | M0 planning |
+| 9   | `pow(2.2)` instead of the exact sRGB transfer         | Low                    | M0 planning |
+| 10  | Nested masks: only the nearest one clips              | Feature gap            | M5          |
+| 11  | `fwidth` in `roundedClipCoverage`                     | Medium                 | M5          |
+| 12  | Bevel parallax scales with rect size, anisotropic     | Medium                 | M6          |
+| 13  | Bevel's unlit edge brightens more (to check)          | Design note            | M6          |
+| 14  | Bevel parallax slides the rim; depth ignores strength | Medium                 | Post-0.2    |
 
 ## 1. Coloured shadows skip the gamma-to-linear conversion
 
@@ -136,7 +137,7 @@ Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line num
 
 **What a user sees:** one UV unit is the rect's full width in x and its full height in y, so the same `bevelWidth` parallaxes 4× as far on a 400-unit rect as on a 100-unit one, and on a 400 × 50 pill eight times as far horizontally as vertically. Wide pills' bevels slide off their edges at angles where small buttons barely move.
 
-**uirect-tsl:** offsets the local position by `view.xy / view.z × 0.2 × bevelWidth`, so the band behaves as if 0.2 × `bevelWidth` deep on every rect and in both axes. (At UIRect's typical 200-unit size the two agree.)
+**uirect-tsl:** 0.2.0 offset the local position by `view.xy / view.z × 0.2 × bevelWidth`, the same on every rect and in both axes. Since #14 the parallax is a height-field intersection in local units, so it does not depend on the rect's size either.
 
 **Fix:** parallax the local position (`localPos.xy + viewDir.xy / viewDir.z * depth`) and derive the UV from it, or divide the UV offset by the rect size.
 
@@ -146,6 +147,16 @@ Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line num
 
 **What a user sees:** straight on, with the default light from above, both edges of a bevel brighten, and the bottom (unlit) one slightly more: tilting the normal away from the light lowers `dot(n, L)` further than tilting it toward the light raises it, and the 0.6 factor does not make up for it at full slope (top ≈ 0.535, bottom ≈ 0.542 on mid grey). `bevels.gif` reads as lit from above mostly through the specular term and the drop shadows.
 
-**uirect-tsl:** matches Unity exactly (the CPU reference is checked against a literal transliteration), pending a decision.
+**uirect-tsl:** matches Unity exactly head-on (the CPU reference is checked against a literal transliteration), pending a decision.
 
 **Fix, if a lit/unlit contrast is wanted:** keep the sign, for example `shading = shading < 0 ? shading * 0.6 : shading; color.rgb += shading * 0.2 * bevelStrength`, so the unlit side darkens.
+
+## 14. Bevel parallax slides the rim off the edge, and its depth ignores strength
+
+**Where:** `UIRect.shader`, `parallaxMapping(IN.uv, viewDir, 0.0005 * bevelWidth)`. The whole band, rim included, is sampled at one shifted UV.
+
+**What a user sees:** the bevel reads as a decal floating over the rect rather than as a rounded edge. As the rect tilts, the shaded band moves but the alpha edge does not. On one side the band runs off the edge and looks wider; on the other a flat lip opens between the edge and the bevel. Both sides move by the same amount, so there is none of the foreshortening a real rim shows (stretched on the side facing the camera, squashed or hidden on the far side). The depth is also fixed by `bevelWidth` alone, while the normal's slope (`bevelStrength × smoothstep`) implies a plateau `bevelStrength × bevelWidth / 2` high, so a strong bevel parallaxes too little and a weak one too much.
+
+**uirect-tsl:** intersects the view ray with the height field the normal implies, `h = strength · width · (x − x³ + x⁴/2)` with `x` the depth into the band over its width. That is an 8-step linear search plus 3 false-position steps, with no derivatives. The rim stays on the edge, the plateau shifts by its true height, and the far rim foreshortens and then hides. See `docs/renderer-notes.md`, "Bevel parallax". Head-on, it is identical to Unity.
+
+**Fix:** port the same search (`bevelParallax` in `src/reference/bevel.ts` is a readable CPU version) in place of `parallaxMapping`, working in local position rather than UV, which also fixes #12.

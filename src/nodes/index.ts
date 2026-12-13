@@ -8,4 +8,10 @@ export { linearToSrgb, over, srgbToLinear } from './color.ts'
 export { sdfPixelWidth } from './pixelWidth.ts'
 export { blurredRoundedBoxCoverage, erf, roundedBoxShadow } from './shadow.ts'
 export { roundedClipCoverage } from './clip.ts'
-export { BEVEL_DEPTH, bevel, bevelParallax } from './bevel.ts'
+export {
+  BEVEL_REFINE_STEPS,
+  BEVEL_SEARCH_STEPS,
+  bevel,
+  bevelHeight,
+  bevelParallax,
+} from './bevel.ts'
