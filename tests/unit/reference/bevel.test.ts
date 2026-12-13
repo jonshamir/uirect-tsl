@@ -26,7 +26,8 @@ const smoothstep = (e0: number, e1: number, x: number) => {
 
 /**
  * UIRect.shader lines 233–266, transliterated: Unity's frame (local +Z away from the viewer),
- * pos-space units (`pos = (uv * 2 − 1) * size`, twice local), UV-space parallax.
+ * pos-space units (`pos = (uv * 2 − 1) * size`, twice local), UV-space parallax. With
+ * `signed`, the diffuse keeps its sign: the fix suggested in docs/unity-issues.md #13.
  */
 function unityBevel(
   color: Vec3,
@@ -38,6 +39,7 @@ function unityBevel(
   bevelStrength: number,
   objViewDir: Vec3,
   lightDir: Vec3,
+  signed = false,
 ): Vec3 {
   const viewDir = normalize(objViewDir)
   const h = 0.0005 * bevelWidth
@@ -59,7 +61,7 @@ function unityBevel(
   const specular = Math.pow(Math.max(dot(viewDir, reflection), 0), 10)
   let shading = nl - lightDir[2]
   shading = shading < 0 ? shading * 0.6 : shading
-  shading = Math.abs(shading) * 0.1 + 0.5
+  shading = (signed ? shading : Math.abs(shading)) * 0.1 + 0.5
   shading += specular * 0.2 * bevelDist
   return color.map((c) => saturate((shading * 2 - 1) * bevelStrength + c)) as unknown as Vec3
 }
@@ -72,7 +74,7 @@ describe('bevel twin', () => {
   const HALF: Vec2 = [50, 20]
   const SQUARE: Vec4 = [0, 0, 0, 0]
 
-  test("equals Unity's bevel head-on from the front (no parallax in either)", () => {
+  test("equals Unity's bevel head-on from the front (no parallax in either), with #13's signed diffuse", () => {
     const rnd = random(7)
     const half: Vec2 = [100, 100]
     const radii: Vec4 = [24, 24, 24, 24]
@@ -94,9 +96,19 @@ describe('bevel twin', () => {
         strength,
         [view[0], view[1], -view[2]],
         LIGHT,
+        true,
       )
       close(ours, unity)
     }
+  })
+
+  test('head-on, the edge facing the light brightens and the edge facing away darkens', () => {
+    const grey: Vec3 = [0.5, 0.5, 0.5]
+    const shade = (p: Vec2) => bevel(grey, p, HALF, SQUARE, 0, 8, 1, [0, 0, 1], LIGHT)[0]
+    expect(shade([0, 0])).toBeCloseTo(0.5, 9) // the plateau is untouched
+    expect(shade([0, 19.5])).toBeGreaterThan(0.53) // top, toward the light
+    expect(shade([0, -19.5])).toBeLessThan(0.45) // bottom, away from it
+    expect(shade([49.5, 0])).toBeLessThan(0.5) // sides tilt away from a light above
   })
 
   test("the highlight peaks where the eye sits on the light's mirror direction", () => {

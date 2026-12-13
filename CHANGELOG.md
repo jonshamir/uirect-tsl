@@ -6,6 +6,7 @@
 
 - Bevels parallax as a height field: the view ray is intersected with the surface the bevel's own normal describes. The rim stays on the rect's edge, the plateau shifts by its height (`bevelStrength × bevelWidth / 2`), and the rim on the side away from the camera foreshortens, then hides behind the plateau. Previously the whole band shifted as if 0.2 × `bevelWidth` deep, which slid the rim against the edge. Head-on views are unchanged. See [docs/unity-issues.md](docs/unity-issues.md) #14.
 - The bevel's highlight follows the camera correctly: it sits on the rim that mirrors the light toward the eye and moves with the view. UIRect's mirrored the view sideways ([docs/unity-issues.md](docs/unity-issues.md) #15). Head-on views are unchanged; from behind, a bevel now shades as its front.
+- Bevels are shaded with a signed diffuse term: the edge facing the light brightens and the edge facing away darkens. UIRect brightens both ([docs/unity-issues.md](docs/unity-issues.md) #13). This changes head-on renders too.
 - `uirect-tsl/nodes`: `bevelParallax(p, view, half, radii, outer, width, strength)` takes the shape and strength; `BEVEL_DEPTH` is removed. New: `bevelHeight`, `BEVEL_SEARCH_STEPS`, `BEVEL_REFINE_STEPS`.
 
 ### Examples

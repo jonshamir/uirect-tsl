@@ -123,9 +123,11 @@ export function bevel(
     Math.max(view[0] * r[0] + view[1] * r[1] + Math.abs(view[2]) * r[2], 0),
     10,
   )
+  // Diffuse relative to the flat face, signed: edges facing the light brighten, edges facing
+  // away darken (softened by 0.6, standing in for ambient fill).
   let s = nl - light[2]
   s = s < 0 ? s * 0.6 : s
-  s = Math.abs(s) * 0.1 + 0.5 + specular * 0.2 * fade
+  s = s * 0.1 + 0.5 + specular * 0.2 * fade
   const k = (s * 2 - 1) * strength
   return [saturate(k + color[0]), saturate(k + color[1]), saturate(k + color[2])]
 }

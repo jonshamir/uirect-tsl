@@ -148,7 +148,7 @@ Paths are relative to `Packages/com.jonshamir.uirect/Scripts/Runtime/`. Line num
 
 **What a user sees:** straight on, with the default light from above, both edges of a bevel brighten, and the bottom (unlit) one slightly more: tilting the normal away from the light lowers `dot(n, L)` further than tilting it toward the light raises it, and the 0.6 factor does not make up for it at full slope (top ≈ 0.535, bottom ≈ 0.542 on mid grey). `bevels.gif` reads as lit from above mostly through the specular term and the drop shadows.
 
-**uirect-tsl:** matches Unity exactly head-on (the CPU reference is checked against a literal transliteration), pending a decision.
+**uirect-tsl:** keeps the sign, as the fix below suggests: the lit edge brightens and the unlit edge darkens. The CPU reference is checked head-on against a transliteration of Unity's bevel with that one change.
 
 **Fix, if a lit/unlit contrast is wanted:** keep the sign, for example `shading = shading < 0 ? shading * 0.6 : shading; color.rgb += shading * 0.2 * bevelStrength`, so the unlit side darkens.
 

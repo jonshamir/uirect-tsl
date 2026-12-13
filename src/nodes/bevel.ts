@@ -184,9 +184,11 @@ const bevelFn = Fn(
     // against the eye. A view from behind sees the front mirrored, as the parallax does.
     const eye = vec3(view.xy, abs(view.z))
     const specular = pow(max(dot(eye, reflect(light.negate(), n)), 0), 10)
+    // Diffuse relative to the flat face, signed: edges facing the light brighten, edges facing
+    // away darken (softened by 0.6, standing in for ambient fill).
     const s0 = nl.sub(light.z)
     const s1 = select(s0.lessThan(0), s0.mul(0.6), s0)
-    const s = abs(s1).mul(0.1).add(0.5).add(specular.mul(0.2).mul(fade))
+    const s = s1.mul(0.1).add(0.5).add(specular.mul(0.2).mul(fade))
     const shaded = saturate(s.mul(2).sub(1).mul(strength).add(color))
     return select(width.greaterThan(0).and(strength.greaterThan(0)), shaded, color)
   },
